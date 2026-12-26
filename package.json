@@ -1,0 +1,14 @@
+{
+  "name": "reviewpilot",
+  "private": true,
+  "version": "0.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w @reviewpilot/web",
+    "dev:api": "npm run dev -w @reviewpilot/api",
+    "build": "npm run build --workspaces --if-present"
+  }
+}
