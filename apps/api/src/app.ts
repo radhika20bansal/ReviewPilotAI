@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import { healthRouter } from "./routes/health.router.js";
 import { githubRouter } from "./routes/github.router.js";
+import { syncRouter } from "./routes/sync.router.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { env } from "./config/env.js";
 
@@ -14,6 +15,7 @@ export function createApp() {
   app.use(express.json());
   app.use("/api/health", healthRouter);
   app.use("/api/github", githubRouter);
+  app.use("/api/sync", syncRouter);
   app.use(errorHandler);
 
   return app;
