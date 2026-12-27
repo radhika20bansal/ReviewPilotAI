@@ -4,6 +4,13 @@ export type HealthResponse = {
   timestamp: string;
 };
 
+export type DatabaseHealthResponse = {
+  status: "ok";
+  database: "postgresql";
+  latencyMs: number;
+  timestamp: string;
+};
+
 export type ApiResponse<T> = {
   data: T;
 };
@@ -27,6 +34,9 @@ export type ApiErrorCode =
   | "GITHUB_RATE_LIMITED"
   | "GITHUB_UNPROCESSABLE"
   | "GITHUB_UNAVAILABLE"
+  | "DATABASE_UNAVAILABLE"
+  | "DATABASE_CONFLICT"
+  | "DATABASE_NOT_FOUND"
   | "INTERNAL_ERROR";
 
 export type ApiErrorResponse = {
@@ -38,7 +48,10 @@ export type ApiErrorResponse = {
 };
 
 export type GitHubUser = {
+  id: number;
   login: string;
+  // "User", "Organization" or "Bot".
+  type: string;
   avatarUrl: string;
   htmlUrl: string;
 };
@@ -48,6 +61,7 @@ export type GitHubRepository = {
   name: string;
   fullName: string;
   owner: string;
+  ownerAccount: GitHubUser;
   isPrivate: boolean;
   description: string | null;
   defaultBranch: string;
@@ -57,6 +71,7 @@ export type GitHubRepository = {
 };
 
 export type GitHubPullRequestSummary = {
+  id: number;
   number: number;
   title: string;
   state: "open" | "closed";
@@ -80,6 +95,28 @@ export type GitHubPullRequestDetails = GitHubPullRequestSummary & {
   additions: number;
   deletions: number;
   changedFiles: number;
+};
+
+export type StoredRepository = {
+  id: number;
+  githubId: number;
+  fullName: string;
+  owner: string;
+  isPrivate: boolean;
+  syncedAt: string;
+};
+
+export type StoredPullRequestState = "OPEN" | "CLOSED" | "MERGED";
+
+export type StoredPullRequest = {
+  id: number;
+  githubId: number;
+  repositoryFullName: string;
+  number: number;
+  title: string;
+  state: StoredPullRequestState;
+  author: string | null;
+  syncedAt: string;
 };
 
 export type GitHubFileStatus =

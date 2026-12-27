@@ -17,6 +17,7 @@ import type {
 
 type RawRepository =
   RestEndpointMethodTypes["repos"]["listForAuthenticatedUser"]["response"]["data"][number];
+type RawRepositoryDetails = RestEndpointMethodTypes["repos"]["get"]["response"]["data"];
 type RawPullRequestListItem =
   RestEndpointMethodTypes["pulls"]["list"]["response"]["data"][number];
 type RawPullRequest = RestEndpointMethodTypes["pulls"]["get"]["response"]["data"];
@@ -31,16 +32,23 @@ const octokit = new Octokit({
 const hasNextPage = (linkHeader: string | undefined): boolean =>
   linkHeader?.includes('rel="next"') ?? false;
 
-const toUser = (user: RawPullRequestListItem["user"]): GitHubUser | null =>
-  user
-    ? { login: user.login, avatarUrl: user.avatar_url, htmlUrl: user.html_url }
-    : null;
+const toAccount = (user: NonNullable<RawPullRequestListItem["user"]>): GitHubUser => ({
+  id: user.id,
+  login: user.login,
+  type: user.type,
+  avatarUrl: user.avatar_url,
+  htmlUrl: user.html_url,
+});
 
-const toRepository = (repo: RawRepository): GitHubRepository => ({
+const toUser = (user: RawPullRequestListItem["user"]): GitHubUser | null =>
+  user ? toAccount(user) : null;
+
+const toRepository = (repo: RawRepository | RawRepositoryDetails): GitHubRepository => ({
   id: repo.id,
   name: repo.name,
   fullName: repo.full_name,
   owner: repo.owner.login,
+  ownerAccount: toAccount(repo.owner),
   isPrivate: repo.private,
   description: repo.description,
   defaultBranch: repo.default_branch,
@@ -52,6 +60,7 @@ const toRepository = (repo: RawRepository): GitHubRepository => ({
 const toPullRequestSummary = (
   pr: RawPullRequestListItem | RawPullRequest,
 ): GitHubPullRequestSummary => ({
+  id: pr.id,
   number: pr.number,
   title: pr.title,
   state: pr.state === "open" ? "open" : "closed",
@@ -91,6 +100,12 @@ export const listRepositories = async ({
     data: response.data.map(toRepository),
     pagination: { page, perPage, hasNextPage: hasNextPage(response.headers.link) },
   };
+};
+
+export const getRepository = async ({ owner, repo }: RepoParams): Promise<GitHubRepository> => {
+  const { data } = await octokit.rest.repos.get({ owner, repo });
+
+  return toRepository(data);
 };
 
 export const listOpenPullRequests = async (

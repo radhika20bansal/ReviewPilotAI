@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler } from "express";
 import type { ApiErrorResponse } from "@reviewpilot/shared";
 import { ZodError } from "zod";
+import { Prisma } from "../generated/prisma/client.js";
 
 type ApiError = ApiErrorResponse["error"];
 
@@ -53,6 +54,46 @@ const fromGitHubError = (error: GitHubRequestError): [number, ApiError] => {
   }
 };
 
+const DATABASE_UNAVAILABLE: [number, ApiError] = [503, {
+  code: "DATABASE_UNAVAILABLE",
+  message: "Database is unavailable. Try again later.",
+}];
+
+// Network failures surface through the pg driver adapter with Node's socket error code, not a P1xxx code.
+const NETWORK_ERROR_CODES = new Set(["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN"]);
+
+const isDatabaseError = (error: unknown): boolean =>
+  error instanceof Prisma.PrismaClientKnownRequestError ||
+  error instanceof Prisma.PrismaClientInitializationError ||
+  error instanceof Prisma.PrismaClientUnknownRequestError ||
+  error instanceof Prisma.PrismaClientRustPanicError;
+
+// Prisma messages can echo query arguments, so clients only receive generic messages.
+const fromDatabaseError = (error: unknown): [number, ApiError] => {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
+    return error instanceof Prisma.PrismaClientInitializationError
+      ? DATABASE_UNAVAILABLE
+      : [500, { code: "INTERNAL_ERROR", message: "Unexpected database error." }];
+  }
+
+  if (error.code.startsWith("P1") || NETWORK_ERROR_CODES.has(error.code)) {
+    return DATABASE_UNAVAILABLE;
+  }
+
+  switch (error.code) {
+    case "P2002":
+      return [409, { code: "DATABASE_CONFLICT", message: "A record with the same unique value already exists." }];
+    case "P2003":
+      return [409, { code: "DATABASE_CONFLICT", message: "A related record does not exist." }];
+    case "P2025":
+      return [404, { code: "DATABASE_NOT_FOUND", message: "Record not found." }];
+    case "P2028":
+      return [503, { code: "DATABASE_UNAVAILABLE", message: "Database transaction timed out. Try again later." }];
+    default:
+      return [500, { code: "INTERNAL_ERROR", message: "Unexpected database error." }];
+  }
+};
+
 export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
   if (res.headersSent) {
     next(error);
@@ -75,6 +116,9 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, nex
   } else if (isGitHubRequestError(error)) {
     [status, body] = fromGitHubError(error);
     console.error(`GitHub API error ${error.status}: ${error.message}`);
+  } else if (isDatabaseError(error)) {
+    [status, body] = fromDatabaseError(error);
+    console.error(error);
   } else {
     status = 500;
     body = { code: "INTERNAL_ERROR", message: "Unexpected server error." };
