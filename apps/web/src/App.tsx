@@ -6,7 +6,7 @@ import { api } from "./services/api";
 
 const healthSchema = z.object({
   status: z.literal("ok"),
-  service: z.literal("reviewpilot-api"),
+  service: z.string(),
   timestamp: z.string(),
 });
 
@@ -15,7 +15,7 @@ export default function App() {
     queryKey: ["health"],
     queryFn: async () => {
       const { data } = await api.get("/api/health");
-      return healthSchema.parse(data);
+      return healthSchema.parse(data.data);
     },
     retry: false,
     refetchInterval: 5000,
@@ -35,7 +35,7 @@ export default function App() {
           <Alert
             type="error"
             showIcon
-            message="API unreachable"
+            title="API unreachable"
             description="Start the API with npm run dev:api. It should listen on http://localhost:4000."
           />
         )}
@@ -43,7 +43,7 @@ export default function App() {
           <Alert
             type="success"
             showIcon
-            message={`Server ${health.data.status}`}
+            title={`Server ${health.data.status}`}
             description={`${health.data.service} · ${health.data.timestamp}`}
           />
         )}
