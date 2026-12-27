@@ -1,0 +1,179 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountType {
+  USER
+  ORGANIZATION
+  BOT
+}
+
+enum PullRequestState {
+  OPEN
+  CLOSED
+  MERGED
+}
+
+enum ExecutionStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum FindingSeverity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+// GitHub account (user, organization or bot). Owns repositories and authors pull requests.
+model User {
+  id        Int         @id @default(autoincrement())
+  githubId  BigInt      @unique @map("github_id")
+  // Not unique: GitHub logins can be renamed and later reused by another account.
+  login     String
+  type      AccountType @default(USER)
+  avatarUrl String?     @map("avatar_url")
+  htmlUrl   String?     @map("html_url")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  repositories Repository[]
+  pullRequests PullRequest[]
+
+  @@index([login])
+  @@map("users")
+}
+
+model Repository {
+  id              Int       @id @default(autoincrement())
+  githubId        BigInt    @unique @map("github_id")
+  ownerId         Int       @map("owner_id")
+  name            String
+  fullName        String    @unique @map("full_name")
+  description     String?
+  isPrivate       Boolean   @map("is_private")
+  defaultBranch   String    @map("default_branch")
+  language        String?
+  htmlUrl         String    @map("html_url")
+  githubUpdatedAt DateTime? @map("github_updated_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  pullRequests PullRequest[]
+
+  @@index([ownerId])
+  @@map("repositories")
+}
+
+model PullRequest {
+  id              Int              @id @default(autoincrement())
+  githubId        BigInt           @unique @map("github_id")
+  repositoryId    Int              @map("repository_id")
+  authorId        Int?             @map("author_id")
+  number          Int
+  title           String
+  body            String?
+  state           PullRequestState
+  draft           Boolean          @default(false)
+  headRef         String           @map("head_ref")
+  baseRef         String           @map("base_ref")
+  // Only known after fetching pull request details; list endpoints omit them.
+  headSha         String?          @map("head_sha")
+  baseSha         String?          @map("base_sha")
+  additions       Int?
+  deletions       Int?
+  changedFiles    Int?             @map("changed_files")
+  htmlUrl         String           @map("html_url")
+  githubCreatedAt DateTime         @map("github_created_at") @db.Timestamptz(3)
+  githubUpdatedAt DateTime         @map("github_updated_at") @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  author     User?      @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  reviews    Review[]
+
+  @@unique([repositoryId, number])
+  @@index([repositoryId, state])
+  @@index([authorId])
+  @@map("pull_requests")
+}
+
+// One ReviewPilot review run of a pull request at a specific head commit.
+model Review {
+  id             Int             @id @default(autoincrement())
+  pullRequestId  Int             @map("pull_request_id")
+  headSha        String          @map("head_sha")
+  status         ExecutionStatus @default(PENDING)
+  summary        String?
+  // Set once the review is published to GitHub.
+  githubReviewId BigInt?         @unique @map("github_review_id")
+  startedAt      DateTime?       @map("started_at") @db.Timestamptz(3)
+  completedAt    DateTime?       @map("completed_at") @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  pullRequest     PullRequest      @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  agentExecutions AgentExecution[]
+
+  @@index([pullRequestId, createdAt(sort: Desc)])
+  @@index([status])
+  @@map("reviews")
+}
+
+// One agent's run within a review (e.g. "security", "performance").
+model AgentExecution {
+  id               Int             @id @default(autoincrement())
+  reviewId         Int             @map("review_id")
+  agentName        String          @map("agent_name")
+  status           ExecutionStatus @default(PENDING)
+  model            String?
+  promptTokens     Int?            @map("prompt_tokens")
+  completionTokens Int?            @map("completion_tokens")
+  errorMessage     String?         @map("error_message")
+  startedAt        DateTime?       @map("started_at") @db.Timestamptz(3)
+  completedAt      DateTime?       @map("completed_at") @db.Timestamptz(3)
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  review   Review    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  findings Finding[]
+
+  @@unique([reviewId, agentName])
+  @@index([status])
+  @@map("agent_executions")
+}
+
+model Finding {
+  id               Int             @id @default(autoincrement())
+  agentExecutionId Int             @map("agent_execution_id")
+  severity         FindingSeverity
+  category         String
+  title            String
+  description      String
+  filePath         String?         @map("file_path")
+  startLine        Int?            @map("start_line")
+  endLine          Int?            @map("end_line")
+  suggestion       String?
+  // Set once the finding is posted to GitHub as a review comment.
+  githubCommentId  BigInt?         @unique @map("github_comment_id")
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  agentExecution AgentExecution @relation(fields: [agentExecutionId], references: [id], onDelete: Cascade)
+
+  @@index([agentExecutionId])
+  @@index([severity])
+  @@map("findings")
+}
