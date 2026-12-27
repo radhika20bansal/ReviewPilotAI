@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -9,8 +10,22 @@ const repoRoot = path.resolve(
 
 dotenv.config({ path: path.join(repoRoot, ".env") });
 
-const parsedPort = Number(process.env.PORT ?? 4000);
+const envSchema = z.object({
+  PORT: z.coerce.number().int().positive().default(4000),
+  CLIENT_URL: z.url().default("http://localhost:5173"),
+  GITHUB_TOKEN: z.string().trim().min(1, "GITHUB_TOKEN is required"),
+});
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  throw new Error(
+    `Invalid environment configuration:\n${z.prettifyError(parsed.error)}`,
+  );
+}
 
 export const env = {
-  port: Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 4000,
+  port: parsed.data.PORT,
+  clientUrl: parsed.data.CLIENT_URL,
+  githubToken: parsed.data.GITHUB_TOKEN,
 };
