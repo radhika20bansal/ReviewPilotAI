@@ -140,3 +140,47 @@ export type GitHubPullRequestFile = {
   patch: string | null;
   blobUrl: string;
 };
+
+export type AgentName = "bug" | "security" | "performance" | "code-quality";
+
+// Mirrors the Prisma FindingSeverity enum.
+export type FindingSeverity = "INFO" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+
+export type AgentInput = {
+  repository: Pick<GitHubRepository, "fullName" | "owner" | "name" | "defaultBranch" | "language">;
+  pullRequest: Pick<
+    GitHubPullRequestDetails,
+    "number" | "title" | "body" | "baseRef" | "headRef" | "baseSha" | "headSha"
+  >;
+  files: Pick<
+    GitHubPullRequestFile,
+    "filename" | "previousFilename" | "status" | "additions" | "deletions" | "patch"
+  >[];
+};
+
+// Line numbers refer to the new (head) version of the file.
+export type AgentFinding = {
+  severity: FindingSeverity;
+  category: string;
+  title: string;
+  description: string;
+  filePath: string | null;
+  startLine: number | null;
+  endLine: number | null;
+  suggestion: string | null;
+};
+
+export type AgentExecutionMetadata = {
+  model: string | null;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  startedAt: string;
+  completedAt: string;
+  durationMs: number;
+};
+
+export type AgentResult = {
+  agentName: AgentName;
+  findings: AgentFinding[];
+  metadata: AgentExecutionMetadata;
+};
