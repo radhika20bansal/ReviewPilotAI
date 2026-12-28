@@ -1,26 +1,14 @@
 import type { AgentFinding } from "@reviewpilot/shared";
 import { buildAgentResult, type Agent } from "./agent.js";
+import { parsePatch } from "./diff.js";
 
-const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
-const TODO_MARKER = /\b(TODO|FIXME)\b/;
+export const TODO_MARKER = /\b(TODO|FIXME)\b/;
 
-const findAddedTodoLines = (patch: string): number[] => {
-  const matches: number[] = [];
-  let newLine = 0;
-
-  for (const line of patch.split("\n")) {
-    const hunk = HUNK_HEADER.exec(line);
-    if (hunk) {
-      newLine = Number(hunk[1]);
-    } else if (line.startsWith("+")) {
-      if (TODO_MARKER.test(line)) matches.push(newLine);
-      newLine++;
-    } else if (line.startsWith(" ")) {
-      newLine++;
-    }
-  }
-  return matches;
-};
+const findAddedTodoLines = (patch: string): number[] =>
+  parsePatch(patch)
+    .flat()
+    .filter((line) => line.added && TODO_MARKER.test(line.text))
+    .map((line) => line.lineNumber);
 
 // Deterministic stand-in used to exercise the Agent contract without an AI provider.
 export const mockCodeQualityAgent: Agent = {
