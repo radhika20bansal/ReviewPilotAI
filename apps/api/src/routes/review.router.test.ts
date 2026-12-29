@@ -124,6 +124,28 @@ describe("review API", () => {
     assert.equal(body.error.code, "VALIDATION_ERROR");
   });
 
+  it("rejects invalid owner, repository and pagination parameters", async () => {
+    const invalidOwner = await json<ApiErrorResponse>("/api/reviews/repos/-acme/widgets/pulls/7");
+    const invalidRepo = await json<ApiErrorResponse>("/api/reviews/repos/acme/widgets!/pulls/7");
+    const invalidPage = await json<ApiErrorResponse>("/api/reviews/repos/acme/widgets/pulls/7?page=0");
+    const invalidFindings = await json<ApiErrorResponse>("/api/reviews/0/findings");
+
+    assert.equal(invalidOwner.status, 400);
+    assert.equal(invalidRepo.status, 400);
+    assert.equal(invalidPage.status, 400);
+    assert.equal(invalidFindings.status, 400);
+    assert.equal(invalidOwner.body.error.code, "VALIDATION_ERROR");
+  });
+
+  it("returns 404 for findings on a missing review", async () => {
+    const { status, body } = await json<ApiErrorResponse>("/api/reviews/999999999/findings");
+
+    assert.equal(status, 404);
+    assert.equal(body.error.code, "DATABASE_NOT_FOUND");
+    assert.equal(body.error.message, "Review not found.");
+    assert.equal("stack" in body.error, false);
+  });
+
   it("returns a stored review, its findings, execution metadata and history", async () => {
     const ownerId = uniqueGithubId();
     const repoId = uniqueGithubId();
@@ -204,5 +226,24 @@ describe("review API", () => {
     assert.equal(history.body.data.length, 1);
     assert.equal(history.body.data[0]?.id, review.id);
     assert.equal(history.body.pagination.hasNextPage, false);
+
+    const later = await startReview({ pullRequestId: saved.id, headSha: "c".repeat(40) });
+    for (const agentName of ["bug", "security", "performance", "code-quality"] as const) {
+      await persistAgentExecution(later.id, execution(agentName));
+    }
+    await finishReviewFromExecutions(
+      later.id,
+      (["bug", "security", "performance", "code-quality"] as const).map(execution),
+      "4 agents completed with 1 finding (1 high).",
+    );
+
+    const updatedHistory = await json<PaginatedResponse<StoredReviewSummary>>(
+      `/api/reviews/repos/${owner.login}/${repository.name}/pulls/7?page=1&perPage=1`,
+    );
+    assert.equal(updatedHistory.status, 200);
+    assert.equal(updatedHistory.body.data.length, 1);
+    assert.equal(updatedHistory.body.data[0]?.id, later.id);
+    assert.equal(updatedHistory.body.data[0]?.headSha, "c".repeat(40));
+    assert.equal(updatedHistory.body.pagination.hasNextPage, true);
   });
 });
