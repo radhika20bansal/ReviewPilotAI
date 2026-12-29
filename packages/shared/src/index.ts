@@ -220,3 +220,52 @@ export type ReviewOrchestrationResult = {
   durationMs: number;
   executions: ReviewAgentExecution[];
 };
+
+export type StoredFinding = {
+  id: number;
+  reviewId: number;
+  agentExecutionId: number;
+  agentName: AgentName;
+  severity: FindingSeverity;
+  category: string;
+  title: string;
+  description: string;
+  filePath: string | null;
+  startLine: number | null;
+  endLine: number | null;
+  suggestion: string | null;
+  createdAt: string;
+};
+
+export type StoredAgentExecution = {
+  id: number;
+  reviewId: number;
+  agentName: AgentName;
+  status: ExecutionStatus;
+  model: string | null;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  errorMessage: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  durationMs: number | null;
+  findings: StoredFinding[];
+};
+
+export type StoredReviewSummary = {
+  id: number;
+  pullRequestId: number;
+  repositoryFullName: string;
+  pullRequestNumber: number;
+  headSha: string;
+  status: ExecutionStatus;
+  summary: string | null;
+  findingCount: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+};
+
+export type StoredReview = StoredReviewSummary & {
+  executions: StoredAgentExecution[];
+};
