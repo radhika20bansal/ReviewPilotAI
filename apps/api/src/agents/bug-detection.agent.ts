@@ -99,8 +99,19 @@ export class BugDetectionAgent implements Agent {
     for (const file of getSourceFiles(input)) {
       for (const hunk of file.hunks) {
         const hunkFindings: AgentFinding[] = [];
-        if (file.language === "js") this.scanJs(file, hunk, hunkFindings);
-        else this.scanPython(file, hunk, hunkFindings);
+        switch (file.language) {
+          case "js":
+            this.scanJs(file, hunk, hunkFindings);
+            break;
+        
+          case "python":
+            this.scanPython(file, hunk, hunkFindings);
+            break;
+        
+          default:
+            // Unsupported language: skip safely.
+            break;
+        }
 
         // Keep every reported range on consecutive added lines.
         const added = new Set(hunk.filter((line) => line.added).map((line) => line.lineNumber));

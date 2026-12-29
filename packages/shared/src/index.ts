@@ -184,3 +184,39 @@ export type AgentResult = {
   findings: AgentFinding[];
   metadata: AgentExecutionMetadata;
 };
+
+// Mirrors the Prisma ExecutionStatus enum.
+export type ExecutionStatus = "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+
+export type ReviewFindingSummary = {
+  totalFindings: number;
+  bySeverity: Record<FindingSeverity, number>;
+  byAgent: Record<AgentName, number>;
+  failedAgents: AgentName[];
+};
+
+// One specialised agent's outcome, ready to persist as an AgentExecution plus findings.
+export type ReviewAgentExecution = {
+  agentName: AgentName;
+  status: Extract<ExecutionStatus, "COMPLETED" | "FAILED">;
+  findings: AgentFinding[];
+  errorMessage: string | null;
+  model: string | null;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  startedAt: string;
+  completedAt: string;
+  durationMs: number;
+};
+
+export type ReviewOrchestrationResult = {
+  repository: GitHubRepository;
+  pullRequest: GitHubPullRequestDetails;
+  status: Extract<ExecutionStatus, "COMPLETED" | "FAILED">;
+  summary: string;
+  findingSummary: ReviewFindingSummary;
+  startedAt: string;
+  completedAt: string;
+  durationMs: number;
+  executions: ReviewAgentExecution[];
+};
