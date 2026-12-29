@@ -109,7 +109,6 @@ after(async () => {
       where: { githubId: { in: createdGithubIds.map((id) => BigInt(id)) } },
     });
   }
-  await prisma.$disconnect();
 });
 
 describe("review persistence", () => {
