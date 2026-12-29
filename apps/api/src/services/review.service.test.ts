@@ -305,7 +305,7 @@ describe("runPullRequestReview", () => {
     assert.equal(result.executions[1]?.model, null);
   });
 
-  it("marks the review failed when any agent fails without discarding other findings", async () => {
+  it("keeps successful findings when one agent fails", async () => {
     const result = await runPullRequestReview(
       params,
       stubDeps([
@@ -316,10 +316,26 @@ describe("runPullRequestReview", () => {
       ]),
     );
 
-    assert.equal(result.status, "FAILED");
+    assert.equal(result.status, "COMPLETED");
     assert.equal(result.executions[0]?.findings[0]?.title, "Bug finding");
+    assert.equal(result.executions[1]?.status, "FAILED");
     assert.equal(result.executions[1]?.errorMessage, "security scanner crashed");
     assert.deepEqual(result.findingSummary.failedAgents, ["security"]);
+  });
+
+  it("marks the review failed when every agent fails", async () => {
+    const result = await runPullRequestReview(
+      params,
+      stubDeps([
+        failingAgent("bug", "bug failed"),
+        failingAgent("security", "security failed"),
+        failingAgent("performance", "performance failed"),
+        failingAgent("code-quality", "quality failed"),
+      ]),
+    );
+
+    assert.equal(result.status, "FAILED");
+    assert.deepEqual(result.findingSummary.failedAgents, ["bug", "security", "performance", "code-quality"]);
   });
 
   it("runs the real specialised agents against the constructed AgentInput", async () => {

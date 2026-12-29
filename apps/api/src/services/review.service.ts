@@ -19,6 +19,9 @@ import {
   getRepository,
   listPullRequestFiles,
 } from "./github.service.js";
+import { resolveReviewStatus } from "./review-status.js";
+
+export { resolveReviewStatus };
 
 const FINDING_SEVERITIES: readonly FindingSeverity[] = ["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
@@ -32,12 +35,37 @@ export type ReviewOrchestrationDeps = {
   agents: readonly Agent[];
 };
 
-const defaultDeps = (): ReviewOrchestrationDeps => ({
+export const defaultReviewOrchestrationDeps = (): ReviewOrchestrationDeps => ({
   getRepository,
   getPullRequest,
   listPullRequestFiles,
   agents: specialisedAgents,
 });
+
+export type PullRequestReviewContext = {
+  repository: GitHubRepository;
+  pullRequest: GitHubPullRequestDetails;
+  files: GitHubPullRequestFile[];
+  input: AgentInput;
+};
+
+export const loadPullRequestReviewContext = async (
+  params: PullRequestParams,
+  deps: ReviewOrchestrationDeps = defaultReviewOrchestrationDeps(),
+): Promise<PullRequestReviewContext> => {
+  const [repository, pullRequest, files] = await Promise.all([
+    deps.getRepository(params),
+    deps.getPullRequest(params),
+    deps.listPullRequestFiles(params),
+  ]);
+
+  return {
+    repository,
+    pullRequest,
+    files,
+    input: buildAgentInput(repository, pullRequest, files),
+  };
+};
 
 export const buildAgentInput = (
   repository: GitHubRepository,
@@ -235,23 +263,19 @@ export const executeReviewAgents = async (
 
 export const runPullRequestReview = async (
   params: PullRequestParams,
-  deps: ReviewOrchestrationDeps = defaultDeps(),
+  deps: ReviewOrchestrationDeps = defaultReviewOrchestrationDeps(),
 ): Promise<ReviewOrchestrationResult> => {
   const startedAt = new Date();
-  const [repository, pullRequest, files] = await Promise.all([
-    deps.getRepository(params),
-    deps.getPullRequest(params),
-    deps.listPullRequestFiles(params),
-  ]);
+  const { repository, pullRequest, input } = await loadPullRequestReviewContext(params, deps);
 
-  const executions = await executeReviewAgents(buildAgentInput(repository, pullRequest, files), deps.agents);
+  const executions = await executeReviewAgents(input, deps.agents);
   const { summary, findingSummary } = buildReviewSummary(executions);
   const completedAt = new Date();
 
   return {
     repository,
     pullRequest,
-    status: findingSummary.failedAgents.length === 0 ? "COMPLETED" : "FAILED",
+    status: resolveReviewStatus(executions),
     summary,
     findingSummary,
     startedAt: startedAt.toISOString(),
