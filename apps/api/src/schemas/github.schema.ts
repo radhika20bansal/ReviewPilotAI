@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_PAGE, MAX_PER_PAGE, MAX_PULL_NUMBER } from "../config/limits.js";
 
 const ownerSchema = z
   .string()
@@ -15,8 +16,15 @@ const repoSchema = z
   )
   .refine((name) => name !== "." && name !== "..", "Invalid repository name");
 
-const pageSchema = z.coerce.number().int().min(1).default(1);
-const perPageSchema = z.coerce.number().int().min(1).max(100).default(30);
+const positiveIntParam = (max: number, label: string) =>
+  z
+    .string()
+    .regex(/^[1-9]\d*$/, `${label} must be a positive integer`)
+    .transform((value) => Number(value))
+    .pipe(z.number().int().positive().max(max));
+
+const pageSchema = z.coerce.number().int().min(1).max(MAX_PAGE).default(1);
+const perPageSchema = z.coerce.number().int().min(1).max(MAX_PER_PAGE).default(30);
 
 export const repoParamsSchema = z.object({
   owner: ownerSchema,
@@ -24,7 +32,7 @@ export const repoParamsSchema = z.object({
 });
 
 export const pullRequestParamsSchema = repoParamsSchema.extend({
-  pullNumber: z.coerce.number().int().positive(),
+  pullNumber: positiveIntParam(MAX_PULL_NUMBER, "Pull request number"),
 });
 
 export const paginationQuerySchema = z.object({

@@ -57,6 +57,8 @@ GitHub access, the review agents, and the database schema come after this founda
 
 All review endpoints return `{ data }` on success and `{ error: { code, message, details? } }` on failure. Reviews are stored locally. These endpoints do not publish GitHub comments or approve pull requests.
 
+Authentication and authorization are not implemented yet. Anyone who can reach the API can start or read reviews. Treat that as a future requirement before exposing the service.
+
 ### `POST /api/reviews/repos/:owner/:repo/pulls/:pullNumber`
 
 Starts a review for the latest pull request head. Fetches the repository, pull request and diffs from GitHub, runs the bug, security, performance and code-quality agents, and persists the result.
@@ -64,6 +66,9 @@ Starts a review for the latest pull request head. Fetches the repository, pull r
 - `201` with the stored review, including agent executions and findings
 - `400` if the path parameters are invalid
 - `404` if GitHub cannot find the repository or pull request
+- `409` if a review is already running for the same pull request head
+- `422` if the pull request head or base changed while the review was starting, or the diff is too large to review
+- `429` if GitHub rate-limits the server token
 
 ### `GET /api/reviews/:reviewId`
 

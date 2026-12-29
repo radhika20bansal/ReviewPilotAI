@@ -4,6 +4,7 @@ import type { ApiErrorResponse } from "@reviewpilot/shared";
 import { Prisma } from "../generated/prisma/client.js";
 import { ConflictError } from "../errors/conflict.error.js";
 import { NotFoundError } from "../errors/not-found.error.js";
+import { ReviewLimitError } from "../errors/review-limit.error.js";
 import { StalePullRequestError } from "../errors/stale-pull-request.error.js";
 import { errorHandler } from "./error-handler.js";
 
@@ -89,5 +90,61 @@ describe("errorHandler", () => {
     assert.equal(down.statusCode, 503);
     assert.equal(down.body?.error.code, "DATABASE_UNAVAILABLE");
     assert.equal(JSON.stringify(down.body).includes("Can't reach database server"), false);
+  });
+
+  it("maps GitHub rate limits to 429 without exposing upstream details", () => {
+    const error = Object.assign(new Error("API rate limit exceeded for xxx"), {
+      name: "HttpError",
+      status: 403,
+      response: { headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1790000000" } },
+    });
+    const res = handle(error);
+
+    assert.equal(res.statusCode, 429);
+    assert.equal(res.body?.error.code, "GITHUB_RATE_LIMITED");
+    assert.match(res.body?.error.message ?? "", /rate limit exceeded/i);
+    assert.equal(JSON.stringify(res.body).includes("xxx"), false);
+  });
+
+  it("maps GitHub network failures and timeouts to 502", () => {
+    const network = Object.assign(new TypeError("fetch failed"), {
+      cause: { code: "ECONNRESET" },
+    });
+    const timeout = Object.assign(new Error("The operation was aborted"), { name: "TimeoutError" });
+
+    const networkRes = handle(network);
+    const timeoutRes = handle(timeout);
+
+    assert.equal(networkRes.statusCode, 502);
+    assert.equal(networkRes.body?.error.code, "GITHUB_UNAVAILABLE");
+    assert.equal(timeoutRes.statusCode, 502);
+    assert.equal(timeoutRes.body?.error.code, "GITHUB_UNAVAILABLE");
+    assert.equal(JSON.stringify(networkRes.body).includes("ECONNRESET"), false);
+  });
+
+  it("maps GitHub 422 responses to a generic unprocessable error", () => {
+    const error = Object.assign(new Error("Validation Failed: secret-token"), {
+      name: "HttpError",
+      status: 422,
+    });
+    const res = handle(error);
+
+    assert.equal(res.statusCode, 422);
+    assert.equal(res.body?.error.code, "GITHUB_UNPROCESSABLE");
+    assert.equal(JSON.stringify(res.body).includes("secret-token"), false);
+  });
+
+  it("maps oversized review diffs and oversized JSON bodies to safe client errors", () => {
+    const limit = handle(new ReviewLimitError("Pull request diff is too large to review."));
+    const payload = handle(Object.assign(new Error("request entity too large"), {
+      type: "entity.too.large",
+      status: 413,
+    }));
+
+    assert.equal(limit.statusCode, 422);
+    assert.equal(limit.body?.error.code, "GITHUB_UNPROCESSABLE");
+    assert.equal(payload.statusCode, 400);
+    assert.equal(payload.body?.error.code, "VALIDATION_ERROR");
+    assert.equal(payload.body?.error.message, "Request body is too large.");
   });
 });

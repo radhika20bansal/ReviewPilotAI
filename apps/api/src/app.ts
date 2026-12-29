@@ -6,6 +6,7 @@ import { syncRouter } from "./routes/sync.router.js";
 import { reviewRouter } from "./routes/review.router.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { env } from "./config/env.js";
+import { JSON_BODY_LIMIT } from "./config/limits.js";
 
 export function createApp() {
   const app = express();
@@ -13,7 +14,7 @@ export function createApp() {
   app.use(cors({
     origin: env.clientUrl,
   }));
-  app.use(express.json());
+  app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.use("/api/health", healthRouter);
   app.use("/api/github", githubRouter);
   app.use("/api/sync", syncRouter);

@@ -7,9 +7,11 @@ import type {
   ReviewAgentExecution,
 } from "@reviewpilot/shared";
 import { SPECIALISED_AGENT_NAMES } from "../agents/agent.registry.js";
+import { ConflictError } from "../errors/conflict.error.js";
 import { prisma } from "./database.service.js";
 import { savePullRequests } from "./persistence.service.js";
 import {
+  failReview,
   finishReviewFromExecutions,
   persistAgentExecution,
   startReview,
@@ -306,7 +308,11 @@ describe("review persistence", () => {
     const firstSha = "d".repeat(40);
     const { saved, pullRequest, repository, owner } = await seedPullRequest(firstSha);
     const first = await startReview({ pullRequestId: saved.id, headSha: firstSha });
-    await finishReviewFromExecutions(first.id, SPECIALISED_AGENT_NAMES.map((name) => execution(name)), "first");
+    const firstExecutions = SPECIALISED_AGENT_NAMES.map((name) => execution(name));
+    for (const item of firstExecutions) {
+      await persistAgentExecution(first.id, item);
+    }
+    await finishReviewFromExecutions(first.id, firstExecutions, "first");
 
     const laterSha = "e".repeat(40);
     createdGithubIds.push(owner.id, repository.id, pullRequest.id);
@@ -324,6 +330,237 @@ describe("review persistence", () => {
     assert.equal(reviews[0]?.headSha, firstSha);
     assert.equal(reviews[1]?.id, second.id);
     assert.equal(reviews[1]?.headSha, laterSha);
+  });
+
+  it("lets only one of two simultaneous starts create an in-flight review for the same SHA", async () => {
+    const { saved, pullRequest } = await seedPullRequest();
+    const results = await Promise.allSettled([
+      startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha }),
+      startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha }),
+    ]);
+
+    const fulfilled = results.filter((result) => result.status === "fulfilled");
+    const rejected = results.filter((result) => result.status === "rejected");
+    assert.equal(fulfilled.length, 1);
+    assert.equal(rejected.length, 1);
+    if (rejected[0]?.status === "rejected") {
+      assert.equal(rejected[0].reason instanceof ConflictError, true);
+    }
+
+    const reviews = await prisma.review.findMany({ where: { pullRequestId: saved.id } });
+    assert.equal(reviews.length, 1);
+    assert.equal(reviews[0]?.status, "RUNNING");
+    assert.equal(reviews[0]?.headSha, pullRequest.headSha);
+  });
+
+  it("rejects a start while a review for the same SHA is already running", async () => {
+    const { saved, pullRequest } = await seedPullRequest();
+    await startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha });
+
+    await assert.rejects(
+      () => startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha }),
+      (error: unknown) => error instanceof ConflictError,
+    );
+
+    const reviews = await prisma.review.findMany({ where: { pullRequestId: saved.id } });
+    assert.equal(reviews.length, 1);
+  });
+
+  it("creates a separate review when a completed SHA is reviewed again", async () => {
+    const { saved, pullRequest } = await seedPullRequest();
+    const first = await startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha });
+    for (const agentName of SPECIALISED_AGENT_NAMES) {
+      await persistAgentExecution(
+        first.id,
+        execution(agentName, {
+          findings:
+            agentName === "bug"
+              ? [
+                  {
+                    severity: "LOW",
+                    category: "null-safety",
+                    title: "First review finding",
+                    description: "Persisted on the first review.",
+                    filePath: "src/app.ts",
+                    startLine: 1,
+                    endLine: 1,
+                    suggestion: "Fix the first review issue.",
+                  },
+                ]
+              : [],
+        }),
+      );
+    }
+    await finishReviewFromExecutions(first.id, SPECIALISED_AGENT_NAMES.map((name) => execution(name)), "first");
+
+    const second = await startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha });
+    const original = await prisma.review.findUniqueOrThrow({
+      where: { id: first.id },
+      include: { agentExecutions: { include: { findings: true } } },
+    });
+
+    assert.notEqual(second.id, first.id);
+    assert.equal(second.headSha, pullRequest.headSha);
+    assert.equal(original.status, "COMPLETED");
+    assert.equal(original.summary, "first");
+    assert.equal(
+      original.agentExecutions.find((item) => item.agentName === "bug")?.findings[0]?.title,
+      "First review finding",
+    );
+  });
+
+  it("rolls back an agent execution when finding persistence fails", async () => {
+    const { saved, pullRequest } = await seedPullRequest();
+    const review = await startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha });
+
+    await assert.rejects(
+      () =>
+        persistAgentExecution(
+          review.id,
+          execution("security", {
+            findings: [
+              {
+                severity: "NOPE" as never,
+                category: "secrets",
+                title: "Invalid finding",
+                description: "This finding should not be stored.",
+                filePath: "src/app.ts",
+                startLine: 1,
+                endLine: 1,
+                suggestion: "Fix it.",
+              },
+            ],
+          }),
+        ),
+      (error: unknown) => error instanceof Error && /invalid finding/.test(error.message),
+    );
+
+    const stored = await prisma.agentExecution.findUniqueOrThrow({
+      where: { reviewId_agentName: { reviewId: review.id, agentName: "security" } },
+      include: { findings: true },
+    });
+    assert.equal(stored.status, "RUNNING");
+    assert.equal(stored.findings.length, 0);
+  });
+
+  it("does not overwrite a terminal agent execution on a duplicate update", async () => {
+    const { saved, pullRequest } = await seedPullRequest();
+    const review = await startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha });
+
+    await persistAgentExecution(
+      review.id,
+      execution("bug", { status: "FAILED", errorMessage: "bug agent crashed", findings: [] }),
+    );
+    await persistAgentExecution(
+      review.id,
+      execution("bug", {
+        findings: [
+          {
+            severity: "LOW",
+            category: "null-safety",
+            title: "Should not replace the failed execution",
+            description: "A later success must not overwrite a terminal execution.",
+            filePath: "src/app.ts",
+            startLine: 2,
+            endLine: 2,
+            suggestion: "Ignore this finding.",
+          },
+        ],
+      }),
+    );
+
+    const stored = await prisma.agentExecution.findUniqueOrThrow({
+      where: { reviewId_agentName: { reviewId: review.id, agentName: "bug" } },
+      include: { findings: true },
+    });
+    assert.equal(stored.status, "FAILED");
+    assert.equal(stored.errorMessage, "bug agent crashed");
+    assert.equal(stored.findings.length, 0);
+  });
+
+  it("rejects finishing a review while agent executions are still running", async () => {
+    const { saved, pullRequest } = await seedPullRequest();
+    const review = await startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha });
+
+    await assert.rejects(
+      () =>
+        finishReviewFromExecutions(
+          review.id,
+          SPECIALISED_AGENT_NAMES.map((name) => execution(name)),
+          "finished too early",
+        ),
+      (error: unknown) => error instanceof ConflictError,
+    );
+
+    const stored = await prisma.review.findUniqueOrThrow({
+      where: { id: review.id },
+      include: { agentExecutions: true },
+    });
+    assert.equal(stored.status, "RUNNING");
+    assert.equal(stored.agentExecutions.every((item) => item.status === "RUNNING"), true);
+  });
+
+  it("does not rewrite a completed review or fail it after completion", async () => {
+    const { saved, pullRequest } = await seedPullRequest();
+    const review = await startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha });
+    const executions = SPECIALISED_AGENT_NAMES.map((name) => execution(name));
+    for (const item of executions) {
+      await persistAgentExecution(review.id, item);
+    }
+    await finishReviewFromExecutions(review.id, executions, "original summary");
+
+    await assert.rejects(
+      () => finishReviewFromExecutions(review.id, executions, "rewritten summary"),
+      (error: unknown) => error instanceof ConflictError,
+    );
+    await failReview(review.id, "failed after complete");
+    await persistAgentExecution(review.id, execution("bug"));
+
+    const stored = await prisma.review.findUniqueOrThrow({
+      where: { id: review.id },
+      include: { agentExecutions: { include: { findings: true } } },
+    });
+    assert.equal(stored.status, "COMPLETED");
+    assert.equal(stored.summary, "original summary");
+    assert.equal(stored.agentExecutions.every((item) => item.status === "COMPLETED"), true);
+  });
+
+  it("does not persist findings onto a completed review whose execution is still running", async () => {
+    const { saved, pullRequest } = await seedPullRequest();
+    const review = await startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha });
+    await prisma.review.update({
+      where: { id: review.id },
+      data: { status: "COMPLETED", completedAt: new Date(), summary: "closed early" },
+    });
+
+    await assert.rejects(
+      () =>
+        persistAgentExecution(
+          review.id,
+          execution("security", {
+            findings: [
+              {
+                severity: "HIGH",
+                category: "secrets",
+                title: "Late finding",
+                description: "This finding must not attach to a completed review.",
+                filePath: "src/app.ts",
+                startLine: 3,
+                endLine: 3,
+                suggestion: "Do not persist.",
+              },
+            ],
+          }),
+        ),
+      (error: unknown) => error instanceof ConflictError,
+    );
+
+    const stored = await prisma.agentExecution.findUniqueOrThrow({
+      where: { reviewId_agentName: { reviewId: review.id, agentName: "security" } },
+      include: { findings: true },
+    });
+    assert.equal(stored.status, "RUNNING");
+    assert.equal(stored.findings.length, 0);
   });
 });
 

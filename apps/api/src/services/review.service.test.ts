@@ -13,11 +13,13 @@ import type {
 import { specialisedAgents, SPECIALISED_AGENT_NAMES } from "../agents/agent.registry.js";
 import { buildAgentResult, type Agent } from "../agents/agent.js";
 import type { PullRequestParams } from "../schemas/github.schema.js";
+import { ReviewLimitError } from "../errors/review-limit.error.js";
 import {
   buildAgentInput,
   buildReviewSummary,
   dedupeFindings,
   executeReviewAgents,
+  loadPullRequestReviewContext,
   runPullRequestReview,
   type ReviewOrchestrationDeps,
 } from "./review.service.js";
@@ -244,6 +246,35 @@ describe("executeReviewAgents", () => {
 
     assert.equal(executions[0]?.findings.length, 2);
   });
+
+  it("records unexpected agent exceptions as a failed execution without failing the others", async () => {
+    const executions = await executeReviewAgents(buildAgentInput(repository, pullRequest, [file]), [
+      stubAgent("bug", async () => {
+        throw "scanner exploded";
+      }),
+      succeedingAgent("security", [finding({ title: "Security finding", category: "secrets" })]),
+    ]);
+
+    assert.equal(executions[0]?.status, "FAILED");
+    assert.equal(executions[0]?.errorMessage, "scanner exploded");
+    assert.deepEqual(executions[0]?.findings, []);
+    assert.equal(executions[1]?.status, "COMPLETED");
+    assert.equal(executions[1]?.findings[0]?.title, "Security finding");
+  });
+
+  it("caps findings from a single agent", async () => {
+    const findings = Array.from({ length: 120 }, (_, index) =>
+      finding({ title: `Finding ${index + 1}`, startLine: index + 1, endLine: index + 1 }),
+    );
+    const executions = await executeReviewAgents(buildAgentInput(repository, pullRequest, [file]), [
+      succeedingAgent("code-quality", findings),
+    ]);
+
+    assert.equal(executions[0]?.status, "COMPLETED");
+    assert.equal(executions[0]?.findings.length, 100);
+    assert.equal(executions[0]?.findings[0]?.title, "Finding 1");
+    assert.equal(executions[0]?.findings[99]?.title, "Finding 100");
+  });
 });
 
 describe("buildReviewSummary", () => {
@@ -361,5 +392,21 @@ describe("runPullRequestReview", () => {
       assert.equal(execution.promptTokens, null);
       assert.equal(execution.completionTokens, null);
     }
+  });
+
+  it("rejects a pull request whose diff exceeds the review size limit", async () => {
+    await assert.rejects(
+      () =>
+        loadPullRequestReviewContext(params, {
+          ...stubDeps([]),
+          listPullRequestFiles: async () => [
+            {
+              ...file,
+              patch: `@@ -1,0 +1,1 @@\n+${"a".repeat(400_001)}`,
+            },
+          ],
+        }),
+      ReviewLimitError,
+    );
   });
 });

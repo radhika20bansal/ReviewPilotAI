@@ -13,8 +13,10 @@ import { specialisedAgents } from "../agents/agent.registry.js";
 import { buildAgentResult, type Agent } from "../agents/agent.js";
 import { ConflictError } from "../errors/conflict.error.js";
 import { NotFoundError } from "../errors/not-found.error.js";
+import { ReviewLimitError } from "../errors/review-limit.error.js";
 import { StalePullRequestError } from "../errors/stale-pull-request.error.js";
 import { prisma } from "./database.service.js";
+import { savePullRequests } from "./persistence.service.js";
 import {
   failReview,
   persistAgentExecution,
@@ -315,6 +317,50 @@ describe("PR review pipeline", () => {
     assert.equal(original.headSha, "d".repeat(40));
   });
 
+  it("re-runs a completed review for the same SHA without changing the earlier review", async () => {
+    const fixture = makeFixture("9".repeat(40));
+    const params = { owner: fixture.owner.login, repo: "widgets", pullNumber: 7 };
+    const firstFindings = {
+      bug: [finding("bug", "First bug finding", 1)],
+      security: [finding("security", "First security finding", 2)],
+    };
+    const first = await runPersistedPullRequestReview(params, depsFor(fixture, allSucceedingAgents(firstFindings)));
+    const firstStored = await getReviewById(first.id);
+    const firstFindingRows = await listReviewFindings(first.id);
+
+    const second = await runPersistedPullRequestReview(
+      params,
+      depsFor(
+        fixture,
+        allSucceedingAgents({
+          performance: [finding("performance", "Second performance finding", 3)],
+        }),
+      ),
+    );
+
+    assert.notEqual(second.id, first.id);
+    assert.equal(second.headSha, fixture.pullRequest.headSha);
+
+    const unchanged = await getReviewById(first.id);
+    assert.equal(unchanged.status, firstStored.status);
+    assert.equal(unchanged.summary, firstStored.summary);
+    assert.equal(unchanged.headSha, firstStored.headSha);
+    assert.deepEqual(
+      (await listReviewFindings(first.id)).map((item) => [item.id, item.agentName, item.title]),
+      firstFindingRows.map((item) => [item.id, item.agentName, item.title]),
+    );
+
+    const laterFindings = await listReviewFindings(second.id);
+    assert.equal(laterFindings.length, 1);
+    assert.equal(laterFindings[0]?.title, "Second performance finding");
+    assert.equal(laterFindings[0]?.agentName, "performance");
+
+    const history = await listPullRequestReviews(params, { page: 1, perPage: 30 });
+    assert.equal(history.data.length, 2);
+    assert.equal(history.data[0]?.id, second.id);
+    assert.equal(history.data[1]?.id, first.id);
+  });
+
   it("does not create a review when the pull request cannot be loaded", async () => {
     const fixture = makeFixture();
     const missing = Object.assign(new Error("Not Found"), { name: "HttpError", status: 404 });
@@ -358,6 +404,14 @@ describe("PR review pipeline", () => {
       { owner: fixture.owner.login, repo: "widgets", pullNumber: 7 },
       depsFor(fixture, allSucceedingAgents()),
     );
+    const completedSummary = persisted.summary;
+    const completedFindings = await listReviewFindings(persisted.id);
+
+    await failReview(persisted.id, "Review failed before completion.");
+    const stillCompleted = await prisma.review.findUniqueOrThrow({ where: { id: persisted.id } });
+    assert.equal(stillCompleted.status, "COMPLETED");
+    assert.equal(stillCompleted.summary, completedSummary);
+    assert.deepEqual(await listReviewFindings(persisted.id), completedFindings);
 
     await assert.rejects(
       () =>
@@ -423,6 +477,108 @@ describe("PR review pipeline", () => {
       include: { reviews: true },
     });
     assert.equal(stored, null);
+  });
+
+  it("does not create a review when the pull request diff is too large", async () => {
+    const fixture = makeFixture();
+
+    await assert.rejects(
+      () =>
+        runPersistedPullRequestReview(
+          { owner: fixture.owner.login, repo: "widgets", pullNumber: 7 },
+          depsFor(fixture, allSucceedingAgents(), {
+            listPullRequestFiles: async () => [
+              {
+                ...fixture.file,
+                patch: `@@ -1,0 +1,1 @@\n+${"b".repeat(400_001)}`,
+              },
+            ],
+          }),
+        ),
+      ReviewLimitError,
+    );
+
+    const stored = await prisma.pullRequest.findUnique({
+      where: { githubId: BigInt(fixture.pullRequest.id) },
+      include: { reviews: true },
+    });
+    assert.equal(stored, null);
+  });
+
+  it("rejects a review when the pull request base SHA changes while files are loading", async () => {
+    const fixture = makeFixture();
+    let pullReads = 0;
+
+    await assert.rejects(
+      () =>
+        runPersistedPullRequestReview(
+          { owner: fixture.owner.login, repo: "widgets", pullNumber: 7 },
+          depsFor(fixture, allSucceedingAgents(), {
+            getPullRequest: async () => {
+              pullReads += 1;
+              return {
+                ...fixture.pullRequest,
+                baseSha: pullReads === 1 ? "a".repeat(40) : "f".repeat(40),
+              };
+            },
+          }),
+        ),
+      StalePullRequestError,
+    );
+
+    const stored = await prisma.pullRequest.findUnique({
+      where: { githubId: BigInt(fixture.pullRequest.id) },
+      include: { reviews: true },
+    });
+    assert.equal(stored, null);
+  });
+
+  it("stores the verified head and base SHAs used for the review snapshot", async () => {
+    const fixture = makeFixture("3".repeat(40));
+    const seenInputs: { headSha: string; baseSha: string }[] = [];
+    const agents = allSucceedingAgents().map((agent) => ({
+      name: agent.name,
+      run: async (input: Parameters<Agent["run"]>[0]) => {
+        seenInputs.push({
+          headSha: input.pullRequest.headSha,
+          baseSha: input.pullRequest.baseSha,
+        });
+        return agent.run(input);
+      },
+    }));
+
+    const persisted = await runPersistedPullRequestReview(
+      { owner: fixture.owner.login, repo: "widgets", pullNumber: 7 },
+      depsFor(fixture, agents),
+    );
+
+    assert.equal(persisted.headSha, "3".repeat(40));
+    assert.equal(seenInputs.length, 4);
+    for (const input of seenInputs) {
+      assert.equal(input.headSha, "3".repeat(40));
+      assert.equal(input.baseSha, fixture.pullRequest.baseSha);
+    }
+  });
+
+  it("rejects a second request while a review for the same SHA is already running", async () => {
+    const fixture = makeFixture();
+    const [saved] = await savePullRequests(fixture.repository, [fixture.pullRequest]);
+    assert.ok(saved);
+    const running = await startReview({ pullRequestId: saved.id, headSha: fixture.pullRequest.headSha });
+
+    await assert.rejects(
+      () =>
+        runPersistedPullRequestReview(
+          { owner: fixture.owner.login, repo: "widgets", pullNumber: 7 },
+          depsFor(fixture, allSucceedingAgents()),
+        ),
+      (error: unknown) => error instanceof ConflictError,
+    );
+
+    const stored = await prisma.review.findMany({ where: { pullRequestId: saved.id } });
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0]?.id, running.id);
+    assert.equal(stored[0]?.status, "RUNNING");
   });
 
   it("rejects a concurrent review of the same pull request head", async () => {

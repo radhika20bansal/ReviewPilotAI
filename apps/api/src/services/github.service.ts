@@ -8,6 +8,7 @@ import type {
   PaginatedResponse,
 } from "@reviewpilot/shared";
 import { env } from "../config/env.js";
+import { GITHUB_PULL_REQUEST_FILE_LIMIT, GITHUB_REQUEST_TIMEOUT_MS } from "../config/limits.js";
 import type {
   ListRepositoriesQuery,
   PaginationQuery,
@@ -24,13 +25,27 @@ type RawPullRequest = RestEndpointMethodTypes["pulls"]["get"]["response"]["data"
 type RawPullRequestFile =
   RestEndpointMethodTypes["pulls"]["listFiles"]["response"]["data"][number];
 
+const githubFetch: typeof fetch = (input, init) => {
+  const timeout = AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  return fetch(input, { ...init, signal });
+};
+
 const octokit = new Octokit({
   auth: env.githubToken,
   userAgent: "reviewpilot-api",
+  request: { fetch: githubFetch },
 });
 
 const hasNextPage = (linkHeader: string | undefined): boolean =>
   linkHeader?.includes('rel="next"') ?? false;
+
+const incompleteGitHubResponse = (): never => {
+  throw Object.assign(new Error("GitHub returned an incomplete response."), {
+    name: "HttpError",
+    status: 502,
+  });
+};
 
 const toAccount = (user: NonNullable<RawPullRequestListItem["user"]>): GitHubUser => ({
   id: user.id,
@@ -137,6 +152,10 @@ export const getPullRequest = async ({
     pull_number: pullNumber,
   });
 
+  if (!pr.head?.sha || !pr.base?.sha) {
+    incompleteGitHubResponse();
+  }
+
   return {
     ...toPullRequestSummary(pr),
     body: pr.body,
@@ -165,5 +184,9 @@ export const listPullRequestFiles = async ({
     per_page: 100,
   });
 
-  return files.map(toPullRequestFile);
+  if (!Array.isArray(files)) {
+    incompleteGitHubResponse();
+  }
+
+  return files.slice(0, GITHUB_PULL_REQUEST_FILE_LIMIT).map(toPullRequestFile);
 };

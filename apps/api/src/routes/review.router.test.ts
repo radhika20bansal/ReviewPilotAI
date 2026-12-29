@@ -135,6 +135,31 @@ describe("review API", () => {
     assert.equal(invalidPage.status, 400);
     assert.equal(invalidFindings.status, 400);
     assert.equal(invalidOwner.body.error.code, "VALIDATION_ERROR");
+
+    const oversizedId = await json<ApiErrorResponse>("/api/reviews/2147483648");
+    const oversizedPage = await json<ApiErrorResponse>("/api/reviews/repos/acme/widgets/pulls/7?page=10001");
+    const oversizedPerPage = await json<ApiErrorResponse>("/api/reviews/repos/acme/widgets/pulls/7?perPage=101");
+    const oversizedPull = await json<ApiErrorResponse>("/api/reviews/repos/acme/widgets/pulls/2147483648");
+
+    assert.equal(oversizedId.status, 400);
+    assert.equal(oversizedPage.status, 400);
+    assert.equal(oversizedPerPage.status, 400);
+    assert.equal(oversizedPull.status, 400);
+    assert.equal(oversizedId.body.error.code, "VALIDATION_ERROR");
+    assert.equal("stack" in oversizedId.body.error, false);
+  });
+
+  it("rejects an oversized JSON body with a consistent validation error", async () => {
+    const { status, body } = await json<ApiErrorResponse>("/api/reviews/repos/acme/widgets/pulls/7", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ padding: "x".repeat(40_000) }),
+    });
+
+    assert.equal(status, 400);
+    assert.equal(body.error.code, "VALIDATION_ERROR");
+    assert.equal(body.error.message, "Request body is too large.");
+    assert.equal("stack" in body.error, false);
   });
 
   it("returns 404 for findings on a missing review", async () => {

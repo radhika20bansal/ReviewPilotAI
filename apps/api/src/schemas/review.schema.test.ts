@@ -12,6 +12,12 @@ describe("reviewIdParamsSchema", () => {
     assert.equal(reviewIdParamsSchema.safeParse({ reviewId: "0" }).success, false);
     assert.equal(reviewIdParamsSchema.safeParse({ reviewId: "abc" }).success, false);
   });
+
+  it("rejects oversized or non-decimal review IDs", () => {
+    assert.equal(reviewIdParamsSchema.safeParse({ reviewId: "2147483648" }).success, false);
+    assert.equal(reviewIdParamsSchema.safeParse({ reviewId: "1e2" }).success, false);
+    assert.equal(reviewIdParamsSchema.safeParse({ reviewId: "12.0" }).success, false);
+  });
 });
 
 describe("reviewHistoryQuerySchema", () => {
@@ -23,6 +29,10 @@ describe("reviewHistoryQuerySchema", () => {
     assert.equal(reviewHistoryQuerySchema.safeParse({ page: "0" }).success, false);
     assert.equal(reviewHistoryQuerySchema.safeParse({ perPage: "101" }).success, false);
   });
+
+  it("rejects oversized page numbers", () => {
+    assert.equal(reviewHistoryQuerySchema.safeParse({ page: "10001" }).success, false);
+  });
 });
 
 describe("pullRequestParamsSchema", () => {
@@ -30,5 +40,10 @@ describe("pullRequestParamsSchema", () => {
     assert.equal(pullRequestParamsSchema.safeParse({ owner: "-acme", repo: "widgets", pullNumber: "7" }).success, false);
     assert.equal(pullRequestParamsSchema.safeParse({ owner: "acme", repo: "..", pullNumber: "7" }).success, false);
     assert.equal(pullRequestParamsSchema.safeParse({ owner: "acme", repo: "widgets", pullNumber: "abc" }).success, false);
+    assert.equal(pullRequestParamsSchema.safeParse({ owner: "acme", repo: "widgets", pullNumber: "1e2" }).success, false);
+    assert.equal(
+      pullRequestParamsSchema.safeParse({ owner: "acme", repo: "widgets", pullNumber: "2147483648" }).success,
+      false,
+    );
   });
 });

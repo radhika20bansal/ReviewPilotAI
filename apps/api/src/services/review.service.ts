@@ -14,6 +14,16 @@ import type { Agent } from "../agents/agent.js";
 import { specialisedAgents } from "../agents/agent.registry.js";
 import { agentResultSchema } from "../agents/agent.schema.js";
 import type { PullRequestParams, RepoParams } from "../schemas/github.schema.js";
+import {
+  GITHUB_PULL_REQUEST_FILE_LIMIT,
+  MAX_AGENT_ERROR_MESSAGE_CHARS,
+  MAX_AGENT_FINDINGS,
+  MAX_PATCH_CHARS_PER_FILE,
+  MAX_PR_BODY_CHARS,
+  MAX_PR_TITLE_CHARS,
+  MAX_TOTAL_PATCH_CHARS,
+} from "../config/limits.js";
+import { ReviewLimitError } from "../errors/review-limit.error.js";
 import { StalePullRequestError } from "../errors/stale-pull-request.error.js";
 import {
   getPullRequest,
@@ -58,7 +68,7 @@ export const loadPullRequestReviewContext = async (
     deps.getRepository(params),
     deps.getPullRequest(params),
   ]);
-  const files = await deps.listPullRequestFiles(params);
+  const files = (await deps.listPullRequestFiles(params)).slice(0, GITHUB_PULL_REQUEST_FILE_LIMIT);
   const latestPullRequest = await deps.getPullRequest(params);
 
   // File patches are always for the current GitHub head, so a mid-fetch push would
@@ -70,6 +80,8 @@ export const loadPullRequestReviewContext = async (
     throw new StalePullRequestError();
   }
 
+  assertReviewDiffLimits(files);
+
   return {
     repository,
     pullRequest: latestPullRequest,
@@ -77,6 +89,24 @@ export const loadPullRequestReviewContext = async (
     input: buildAgentInput(repository, latestPullRequest, files),
   };
 };
+
+const assertReviewDiffLimits = (files: GitHubPullRequestFile[]): void => {
+  let totalPatchChars = 0;
+
+  for (const file of files) {
+    if (file.patch === null) continue;
+    if (file.patch.length > MAX_PATCH_CHARS_PER_FILE) {
+      throw new ReviewLimitError("Pull request diff is too large to review.");
+    }
+    totalPatchChars += file.patch.length;
+    if (totalPatchChars > MAX_TOTAL_PATCH_CHARS) {
+      throw new ReviewLimitError("Pull request diff is too large to review.");
+    }
+  }
+};
+
+const clip = (value: string, max: number): string =>
+  value.length > max ? value.slice(0, max) : value;
 
 export const buildAgentInput = (
   repository: GitHubRepository,
@@ -92,8 +122,8 @@ export const buildAgentInput = (
   },
   pullRequest: {
     number: pullRequest.number,
-    title: pullRequest.title,
-    body: pullRequest.body,
+    title: clip(pullRequest.title, MAX_PR_TITLE_CHARS),
+    body: pullRequest.body === null ? null : clip(pullRequest.body, MAX_PR_BODY_CHARS),
     baseRef: pullRequest.baseRef,
     headRef: pullRequest.headRef,
     baseSha: pullRequest.baseSha,
@@ -138,9 +168,14 @@ export const dedupeFindings = (findings: AgentFinding[]): AgentFinding[] => {
 };
 
 const errorMessage = (error: unknown): string => {
-  if (error instanceof Error && error.message.trim() !== "") return error.message;
-  if (typeof error === "string" && error.trim() !== "") return error;
-  return "Agent execution failed.";
+  const message =
+    error instanceof Error && error.message.trim() !== ""
+      ? error.message
+      : typeof error === "string" && error.trim() !== ""
+        ? error
+        : "Agent execution failed.";
+
+  return clip(message, MAX_AGENT_ERROR_MESSAGE_CHARS);
 };
 
 const emptySeverityCounts = (): Record<FindingSeverity, number> => ({
@@ -240,7 +275,7 @@ const runSingleAgent = async (agent: Agent, input: AgentInput): Promise<ReviewAg
     return {
       agentName: agent.name,
       status: "COMPLETED",
-      findings: dedupeFindings(result.findings),
+      findings: dedupeFindings(result.findings).slice(0, MAX_AGENT_FINDINGS),
       errorMessage: null,
       ...NO_LLM_USAGE,
       startedAt: result.metadata.startedAt,
