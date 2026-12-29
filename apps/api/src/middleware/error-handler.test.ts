@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ApiErrorResponse } from "@reviewpilot/shared";
 import { Prisma } from "../generated/prisma/client.js";
+import { ConflictError } from "../errors/conflict.error.js";
 import { NotFoundError } from "../errors/not-found.error.js";
+import { StalePullRequestError } from "../errors/stale-pull-request.error.js";
 import { errorHandler } from "./error-handler.js";
 
 type MockResponse = {
@@ -53,6 +55,22 @@ describe("errorHandler", () => {
     assert.equal(res.statusCode, 404);
     assert.equal(res.body?.error.code, "GITHUB_NOT_FOUND");
     assert.equal(JSON.stringify(res.body).includes("Not Found"), false);
+  });
+
+  it("maps an in-flight duplicate review to 409", () => {
+    const res = handle(new ConflictError("A review is already running for this pull request."));
+
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body?.error.code, "DATABASE_CONFLICT");
+    assert.equal(res.body?.error.message, "A review is already running for this pull request.");
+  });
+
+  it("maps a mid-review head SHA change to 422", () => {
+    const res = handle(new StalePullRequestError());
+
+    assert.equal(res.statusCode, 422);
+    assert.equal(res.body?.error.code, "GITHUB_UNPROCESSABLE");
+    assert.match(res.body?.error.message ?? "", /head changed/);
   });
 
   it("maps database failures to safe API errors", () => {

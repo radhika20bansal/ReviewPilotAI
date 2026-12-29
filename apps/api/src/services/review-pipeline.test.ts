@@ -11,7 +11,9 @@ import type {
 } from "@reviewpilot/shared";
 import { specialisedAgents } from "../agents/agent.registry.js";
 import { buildAgentResult, type Agent } from "../agents/agent.js";
+import { ConflictError } from "../errors/conflict.error.js";
 import { NotFoundError } from "../errors/not-found.error.js";
+import { StalePullRequestError } from "../errors/stale-pull-request.error.js";
 import { prisma } from "./database.service.js";
 import {
   failReview,
@@ -393,5 +395,81 @@ describe("PR review pipeline", () => {
     assert.equal(failed.summary, "Review failed before completion.");
     assert.ok(failed.completedAt);
     assert.equal(failed.agentExecutions.every((execution) => execution.status === "FAILED"), true);
+  });
+
+  it("rejects a review when the pull request head changes while files are loading", async () => {
+    const fixture = makeFixture("1".repeat(40));
+    let pullReads = 0;
+
+    await assert.rejects(
+      () =>
+        runPersistedPullRequestReview(
+          { owner: fixture.owner.login, repo: "widgets", pullNumber: 7 },
+          depsFor(fixture, allSucceedingAgents(), {
+            getPullRequest: async () => {
+              pullReads += 1;
+              return {
+                ...fixture.pullRequest,
+                headSha: pullReads === 1 ? "1".repeat(40) : "2".repeat(40),
+              };
+            },
+          }),
+        ),
+      StalePullRequestError,
+    );
+
+    const stored = await prisma.pullRequest.findUnique({
+      where: { githubId: BigInt(fixture.pullRequest.id) },
+      include: { reviews: true },
+    });
+    assert.equal(stored, null);
+  });
+
+  it("rejects a concurrent review of the same pull request head", async () => {
+    const fixture = makeFixture();
+    const delayedAgents = allSucceedingAgents().map((agent) => ({
+      name: agent.name,
+      run: async (input: Parameters<Agent["run"]>[0]) => {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return agent.run(input);
+      },
+    }));
+    const params = { owner: fixture.owner.login, repo: "widgets" as const, pullNumber: 7 };
+    const deps = depsFor(fixture, delayedAgents);
+
+    const results = await Promise.allSettled([
+      runPersistedPullRequestReview(params, deps),
+      runPersistedPullRequestReview(params, deps),
+    ]);
+
+    const fulfilled = results.filter((result) => result.status === "fulfilled");
+    const rejected = results.filter((result) => result.status === "rejected");
+    assert.equal(fulfilled.length, 1);
+    assert.equal(rejected.length, 1);
+    assert.equal(rejected[0]?.status, "rejected");
+    if (rejected[0]?.status === "rejected") {
+      assert.equal(rejected[0].reason instanceof ConflictError, true);
+    }
+
+    const history = await listPullRequestReviews(params, { page: 1, perPage: 30 });
+    assert.equal(history.data.length, 1);
+  });
+
+  it("returns later history pages after the first page", async () => {
+    const fixture = makeFixture("a".repeat(40));
+    const params = { owner: fixture.owner.login, repo: "widgets", pullNumber: 7 };
+    let currentSha = fixture.pullRequest.headSha;
+    const deps = depsFor(fixture, allSucceedingAgents(), {
+      getPullRequest: async () => ({ ...fixture.pullRequest, headSha: currentSha }),
+    });
+
+    const first = await runPersistedPullRequestReview(params, deps);
+    currentSha = "b".repeat(40);
+    await runPersistedPullRequestReview(params, deps);
+
+    const pageTwo = await listPullRequestReviews(params, { page: 2, perPage: 1 });
+    assert.equal(pageTwo.data.length, 1);
+    assert.equal(pageTwo.data[0]?.id, first.id);
+    assert.equal(pageTwo.pagination.hasNextPage, false);
   });
 });

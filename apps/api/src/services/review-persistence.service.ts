@@ -1,6 +1,7 @@
 import type { ReviewAgentExecution } from "@reviewpilot/shared";
 import { SPECIALISED_AGENT_NAMES } from "../agents/agent.registry.js";
 import type { AgentExecution, Finding, Review } from "../generated/prisma/client.js";
+import { ConflictError } from "../errors/conflict.error.js";
 import { prisma, type DbClient } from "./database.service.js";
 import { resolveReviewStatus } from "./review-status.js";
 
@@ -40,27 +41,41 @@ const meaningfulErrorMessage = (message: string | null): string =>
 export const startReview = (input: StartReviewInput): Promise<PersistedReview> => {
   const startedAt = input.startedAt ?? new Date();
 
-  return prisma.$transaction(
-    (tx) =>
-      tx.review.create({
-        data: {
-          pullRequestId: input.pullRequestId,
-          headSha: input.headSha,
-          status: "RUNNING",
-          startedAt,
-          agentExecutions: {
-            create: SPECIALISED_AGENT_NAMES.map((agentName) => ({
-              agentName,
-              status: "RUNNING",
-              startedAt,
-              ...NO_LLM_USAGE,
-            })),
-          },
+  return prisma.$transaction(async (tx) => {
+    // Serializes concurrent review starts for the same pull request without a schema change.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${input.pullRequestId})`;
+
+    const inFlight = await tx.review.findFirst({
+      where: {
+        pullRequestId: input.pullRequestId,
+        headSha: input.headSha,
+        status: { in: ["PENDING", "RUNNING"] },
+      },
+      select: { id: true },
+    });
+
+    if (inFlight) {
+      throw new ConflictError("A review is already running for this pull request.");
+    }
+
+    return tx.review.create({
+      data: {
+        pullRequestId: input.pullRequestId,
+        headSha: input.headSha,
+        status: "RUNNING",
+        startedAt,
+        agentExecutions: {
+          create: SPECIALISED_AGENT_NAMES.map((agentName) => ({
+            agentName,
+            status: "RUNNING",
+            startedAt,
+            ...NO_LLM_USAGE,
+          })),
         },
-        include: persistedReviewInclude,
-      }),
-    TRANSACTION_OPTIONS,
-  );
+      },
+      include: persistedReviewInclude,
+    });
+  }, TRANSACTION_OPTIONS);
 };
 
 const persistAgentExecutionInTx = async (
@@ -79,8 +94,8 @@ const persistAgentExecutionInTx = async (
   // A second write for the same review/agent must not insert another execution or duplicate findings.
   if (isTerminalStatus(record.status)) return;
 
-  await tx.agentExecution.update({
-    where: { id: record.id },
+  const updated = await tx.agentExecution.updateMany({
+    where: { id: record.id, status: { in: ["PENDING", "RUNNING"] } },
     data: {
       status: execution.status,
       errorMessage: execution.status === "FAILED" ? meaningfulErrorMessage(execution.errorMessage) : null,
@@ -89,6 +104,8 @@ const persistAgentExecutionInTx = async (
       ...NO_LLM_USAGE,
     },
   });
+
+  if (updated.count === 0) return;
 
   if (execution.status !== "COMPLETED" || execution.findings.length === 0) return;
 

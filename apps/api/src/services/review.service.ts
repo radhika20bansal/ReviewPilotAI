@@ -14,6 +14,7 @@ import type { Agent } from "../agents/agent.js";
 import { specialisedAgents } from "../agents/agent.registry.js";
 import { agentResultSchema } from "../agents/agent.schema.js";
 import type { PullRequestParams, RepoParams } from "../schemas/github.schema.js";
+import { StalePullRequestError } from "../errors/stale-pull-request.error.js";
 import {
   getPullRequest,
   getRepository,
@@ -53,17 +54,27 @@ export const loadPullRequestReviewContext = async (
   params: PullRequestParams,
   deps: ReviewOrchestrationDeps = defaultReviewOrchestrationDeps(),
 ): Promise<PullRequestReviewContext> => {
-  const [repository, pullRequest, files] = await Promise.all([
+  const [repository, pullRequest] = await Promise.all([
     deps.getRepository(params),
     deps.getPullRequest(params),
-    deps.listPullRequestFiles(params),
   ]);
+  const files = await deps.listPullRequestFiles(params);
+  const latestPullRequest = await deps.getPullRequest(params);
+
+  // File patches are always for the current GitHub head, so a mid-fetch push would
+  // otherwise store findings against a stale headSha.
+  if (
+    latestPullRequest.headSha !== pullRequest.headSha ||
+    latestPullRequest.baseSha !== pullRequest.baseSha
+  ) {
+    throw new StalePullRequestError();
+  }
 
   return {
     repository,
-    pullRequest,
+    pullRequest: latestPullRequest,
     files,
-    input: buildAgentInput(repository, pullRequest, files),
+    input: buildAgentInput(repository, latestPullRequest, files),
   };
 };
 

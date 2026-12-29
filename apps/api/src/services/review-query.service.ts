@@ -146,7 +146,7 @@ export const listPullRequestReviews = async (
   const reviews = await prisma.review.findMany({
     where: { pullRequestId: pullRequest.id },
     include: reviewSummaryInclude,
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     skip: (page - 1) * perPage,
     take: perPage + 1,
   });
