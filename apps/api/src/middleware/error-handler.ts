@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler } from "express";
 import type { ApiErrorResponse } from "@reviewpilot/shared";
 import { ZodError } from "zod";
+import { NotFoundError } from "../errors/not-found.error.js";
 import { Prisma } from "../generated/prisma/client.js";
 
 type ApiError = ApiErrorResponse["error"];
@@ -113,6 +114,9 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, nex
         message: issue.message,
       })),
     };
+  } else if (error instanceof NotFoundError) {
+    status = 404;
+    body = { code: error.code, message: error.message };
   } else if (isGitHubRequestError(error)) {
     [status, body] = fromGitHubError(error);
     console.error(`GitHub API error ${error.status}: ${error.message}`);
