@@ -13,7 +13,7 @@ import { ApiStatusTag } from "../components/ApiStatusTag";
 import {
   APP_ROUTES,
   PAGE_TITLES,
-  isAppRoutePath,
+  getActiveRoute,
   type AppRoutePath,
 } from "../navigation";
 
@@ -35,17 +35,9 @@ export function AppLayout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const collapsed = isCompact ? !mobileNavOpen : false;
 
-  const selectedKey = isAppRoutePath(location.pathname)
-    ? location.pathname
-    : undefined;
+  const selectedKey = useMemo(() => getActiveRoute(location.pathname), [location.pathname]);
 
-  const pageTitle = useMemo(() => {
-    if (isAppRoutePath(location.pathname)) {
-      return PAGE_TITLES[location.pathname];
-    }
-
-    return "Page not found";
-  }, [location.pathname]);
+  const pageTitle = selectedKey ? PAGE_TITLES[selectedKey] : "Page not found";
 
   return (
     <Layout className="app-shell">
