@@ -1,53 +1,24 @@
-import { ApiOutlined } from "@ant-design/icons";
-import { useQuery } from "@tanstack/react-query";
-import { Alert, Card, Spin, Typography } from "antd";
-import { z } from "zod";
-import { api } from "./services/api";
-
-const healthSchema = z.object({
-  status: z.literal("ok"),
-  service: z.string(),
-  timestamp: z.string(),
-});
+import { Route, Routes } from "react-router-dom";
+import { AppLayout } from "./layouts/AppLayout";
+import { DashboardPage } from "./pages/DashboardPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
+import { PullRequestsPage } from "./pages/PullRequestsPage";
+import { RepositoriesPage } from "./pages/RepositoriesPage";
+import { ReviewHistoryPage } from "./pages/ReviewHistoryPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { APP_ROUTES } from "./navigation";
 
 export default function App() {
-  const health = useQuery({
-    queryKey: ["health"],
-    queryFn: async () => {
-      const { data } = await api.get("/api/health");
-      return healthSchema.parse(data.data);
-    },
-    retry: false,
-    refetchInterval: 5000,
-  });
-
   return (
-    <main style={{ maxWidth: 640, margin: "48px auto", padding: 24 }}>
-      <Typography.Title level={2}>
-          <ApiOutlined /> ReviewPilot
-        </Typography.Title>
-      <Typography.Paragraph>
-        AI pull request reviewer. This page checks that the API is running.
-      </Typography.Paragraph>
-      <Card title="API status">
-        {health.isPending && <Spin />}
-        {health.isError && (
-          <Alert
-            type="error"
-            showIcon
-            title="API unreachable"
-            description="Start the API with npm run dev:api. It should listen on http://localhost:4000."
-          />
-        )}
-        {health.data && (
-          <Alert
-            type="success"
-            showIcon
-            title={`Server ${health.data.status}`}
-            description={`${health.data.service} · ${health.data.timestamp}`}
-          />
-        )}
-      </Card>
-    </main>
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route path={APP_ROUTES.dashboard} element={<DashboardPage />} />
+        <Route path={APP_ROUTES.repositories} element={<RepositoriesPage />} />
+        <Route path={APP_ROUTES.pullRequests} element={<PullRequestsPage />} />
+        <Route path={APP_ROUTES.reviewHistory} element={<ReviewHistoryPage />} />
+        <Route path={APP_ROUTES.settings} element={<SettingsPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
   );
 }
