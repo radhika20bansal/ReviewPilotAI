@@ -3,10 +3,11 @@ import { api } from "../services/api";
 
 export type MockRequest = {
   url: string;
+  method: string;
   params: Record<string, string | number>;
 };
 
-export type MockReply = { status: number; body: unknown } | "network-error";
+export type MockReply = { status: number; body: unknown } | "network-error" | "timeout";
 
 type Handler = (request: MockRequest) => MockReply | Promise<MockReply>;
 
@@ -25,17 +26,22 @@ export function mockApi() {
   api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
     const request: MockRequest = {
       url: config.url ?? "",
+      method: (config.method ?? "get").toUpperCase(),
       params: { ...(config.params as MockRequest["params"] | undefined) },
     };
     requests.push(request);
 
-    const handler = handlers.get(request.url);
+    // A "POST /path" key takes precedence over a plain "/path" key.
+    const handler = handlers.get(`${request.method} ${request.url}`) ?? handlers.get(request.url);
     const reply = handler
       ? await handler(request)
       : fail(404, { error: { code: "GITHUB_NOT_FOUND", message: `Unhandled ${request.url}` } });
 
     if (reply === "network-error") {
       throw new AxiosError("Network Error", AxiosError.ERR_NETWORK, config);
+    }
+    if (reply === "timeout") {
+      throw new AxiosError("timeout exceeded", AxiosError.ECONNABORTED, config);
     }
 
     const response: AxiosResponse = {
@@ -61,7 +67,10 @@ export function mockApi() {
     on(url: string, handler: Handler | MockReply) {
       handlers.set(url, typeof handler === "function" ? handler : () => handler);
     },
-    requestsTo: (url: string) => requests.filter((request) => request.url === url),
+    requestsTo: (url: string, method?: string) =>
+      requests.filter(
+        (request) => request.url === url && (method === undefined || request.method === method),
+      ),
     requests,
   };
 }

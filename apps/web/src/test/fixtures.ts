@@ -6,6 +6,14 @@ import type {
   GitHubUser,
   Pagination,
 } from "../types/github";
+import {
+  AGENT_NAMES,
+  type AgentName,
+  type ExecutionStatus,
+  type StoredAgentExecution,
+  type StoredReview,
+  type StoredReviewSummary,
+} from "../types/review";
 
 export const makeUser = (login = "octocat"): GitHubUser => ({
   id: 1,
@@ -78,6 +86,57 @@ export const paginated = <T>(
   data,
   pagination: { page: 1, perPage: 20, hasNextPage: false, ...pagination },
 });
+
+export function makeExecution(
+  agentName: AgentName,
+  overrides: Partial<StoredAgentExecution> = {},
+): StoredAgentExecution {
+  const status = overrides.status ?? "COMPLETED";
+  const finished = status === "COMPLETED" || status === "FAILED";
+  return {
+    id: 10 + AGENT_NAMES.indexOf(agentName),
+    reviewId: 7,
+    agentName,
+    status,
+    model: null,
+    promptTokens: null,
+    completionTokens: null,
+    errorMessage: status === "FAILED" ? "Agent crashed while parsing the diff." : null,
+    startedAt: status === "PENDING" ? null : "2026-12-20T10:00:00.000Z",
+    completedAt: finished ? "2026-12-20T10:00:01.500Z" : null,
+    durationMs: finished ? 1500 : null,
+    findings: [],
+    ...overrides,
+  };
+}
+
+export const makeExecutions = (status: ExecutionStatus): StoredAgentExecution[] =>
+  AGENT_NAMES.map((agentName) => makeExecution(agentName, { status }));
+
+export function makeReview(overrides: Partial<StoredReview> = {}): StoredReview {
+  const status = overrides.status ?? "COMPLETED";
+  const finished = status === "COMPLETED" || status === "FAILED";
+  return {
+    id: 7,
+    pullRequestId: 3,
+    repositoryFullName: "acme/web-app",
+    pullRequestNumber: 42,
+    headSha: "abcdef1234567890",
+    status,
+    summary: finished ? "4 agents completed with no findings." : null,
+    findingCount: 0,
+    startedAt: status === "PENDING" ? null : "2026-12-20T10:00:00.000Z",
+    completedAt: finished ? "2026-12-20T10:00:03.000Z" : null,
+    createdAt: "2026-12-20T10:00:00.000Z",
+    executions: makeExecutions(status),
+    ...overrides,
+  };
+}
+
+export function makeReviewSummary(overrides: Partial<StoredReview> = {}): StoredReviewSummary {
+  const { executions: _executions, ...summary } = makeReview(overrides);
+  return summary;
+}
 
 export const apiError = (code: ApiErrorCode, message: string): ApiErrorResponse => ({
   error: { code, message },
