@@ -10,8 +10,17 @@ import {
 } from "@ant-design/icons";
 import { Tag } from "antd";
 import type { ReactNode } from "react";
-import type { AgentName, ExecutionStatus } from "../types/review";
+import type { AgentName, ExecutionStatus, FindingSeverity } from "../types/review";
+import { SEVERITY_LABELS } from "../utils/findings";
 import { STATUS_LABELS, formatExecutionTime } from "../utils/review";
+
+const SEVERITY_COLORS: Record<FindingSeverity, string> = {
+  CRITICAL: "red",
+  HIGH: "orange",
+  MEDIUM: "gold",
+  LOW: "blue",
+  INFO: "default",
+};
 
 const STATUS_DISPLAY: Record<ExecutionStatus, { color: string; icon: ReactNode }> = {
   PENDING: { color: "default", icon: <ClockCircleOutlined aria-hidden="true" /> },
@@ -26,6 +35,17 @@ const AGENT_ICONS: Record<AgentName, ReactNode> = {
   performance: <ThunderboltOutlined />,
   "code-quality": <CodeOutlined />,
 };
+
+export function FindingSeverityTag({ severity }: { severity: FindingSeverity }) {
+  return (
+    <Tag
+      className={`meta-tag severity-tag severity-tag-${severity.toLowerCase()}`}
+      color={SEVERITY_COLORS[severity]}
+    >
+      {SEVERITY_LABELS[severity]}
+    </Tag>
+  );
+}
 
 export function ExecutionStatusTag({ status }: { status: ExecutionStatus }) {
   const { color, icon } = STATUS_DISPLAY[status];

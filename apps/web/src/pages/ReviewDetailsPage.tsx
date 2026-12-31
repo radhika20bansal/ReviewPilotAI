@@ -1,16 +1,18 @@
 import { ArrowLeftOutlined, FileSearchOutlined } from "@ant-design/icons";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button, Card, Skeleton, Typography } from "antd";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
+import { FindingsSection } from "../components/Findings";
 import { NavigateButton, RefreshButton } from "../components/ListControls";
 import { LoadingState } from "../components/LoadingState";
 import { PageHeader, type BreadcrumbItem } from "../components/PageHeader";
 import { AgentExecutionList, Fact, ReviewStatusCard } from "../components/ReviewExecution";
 import { CommitSha } from "../components/ReviewMeta";
 import { usePullRequest } from "../hooks/useGitHub";
-import { useReview } from "../hooks/useReviews";
+import { reviewQueryKeys, useReview } from "../hooks/useReviews";
 import { APP_ROUTES, pullRequestDetailsPath, pullRequestsPath } from "../navigation";
 import type { GitHubPullRequestDetails } from "../types/github";
 import type { StoredReview } from "../types/review";
@@ -158,19 +160,25 @@ function ReviewDetails({ review, refreshButton, refreshError }: ReviewDetailsPro
           </Card>
         </div>
       </div>
+
+      <FindingsSection review={review} pullRequestHtmlUrl={pullRequest?.htmlUrl} />
     </section>
   );
 }
 
 function ReviewLoader({ reviewId }: { reviewId: number }) {
   const { data, error, isPending, isFetching, refetch } = useReview(reviewId);
+  const queryClient = useQueryClient();
   // Only a manual refresh spins the button, so background polling does not make it flicker.
   const [refreshing, setRefreshing] = useState(false);
   const title = `Review #${reviewId}`;
 
   const refresh = () => {
     setRefreshing(true);
-    void refetch({ cancelRefetch: false }).finally(() => setRefreshing(false));
+    void Promise.all([
+      refetch({ cancelRefetch: false }),
+      queryClient.invalidateQueries({ queryKey: reviewQueryKeys.findings(reviewId) }),
+    ]).finally(() => setRefreshing(false));
   };
 
   const refreshButton = <RefreshButton onRefresh={refresh} refreshing={refreshing} />;
