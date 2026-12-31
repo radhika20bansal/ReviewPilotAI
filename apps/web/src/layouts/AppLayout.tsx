@@ -12,8 +12,8 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ApiStatusTag } from "../components/ApiStatusTag";
 import {
   APP_ROUTES,
-  PAGE_TITLES,
   getActiveRoute,
+  getPageTitle,
   type AppRoutePath,
 } from "../navigation";
 
@@ -37,7 +37,7 @@ export function AppLayout() {
 
   const selectedKey = useMemo(() => getActiveRoute(location.pathname), [location.pathname]);
 
-  const pageTitle = selectedKey ? PAGE_TITLES[selectedKey] : "Page not found";
+  const pageTitle = getPageTitle(location.pathname);
 
   return (
     <Layout className="app-shell">

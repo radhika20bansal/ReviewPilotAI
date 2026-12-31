@@ -33,14 +33,35 @@ export const pullRequestsPath = ({ owner, repo }: RepositoryParams): string =>
 export const pullRequestDetailsPath = (params: PullRequestParams): string =>
   `${pullRequestsPath(params)}/${params.pullNumber}`;
 
+export const REVIEW_ROUTES = {
+  details: `${APP_ROUTES.reviewHistory}/:reviewId`,
+} as const;
+
+export const reviewDetailsPath = (reviewId: number): string =>
+  `${APP_ROUTES.reviewHistory}/${reviewId}`;
+
+const isReviewDetailsPath = (path: string): boolean => matchPath(REVIEW_ROUTES.details, path) !== null;
+
 // Resolves nested routes to the sidebar section they belong to.
 export const getActiveRoute = (path: string): AppRoutePath | undefined => {
   if (isAppRoutePath(path)) {
     return path;
   }
 
+  if (isReviewDetailsPath(path)) {
+    return APP_ROUTES.reviewHistory;
+  }
+
   const isPullRequestRoute = Object.values(PULL_REQUEST_ROUTES).some((pattern) =>
     matchPath(pattern, path),
   );
   return isPullRequestRoute ? APP_ROUTES.pullRequests : undefined;
+};
+
+export const getPageTitle = (path: string): string => {
+  if (isReviewDetailsPath(path)) {
+    return "Review Details";
+  }
+  const route = getActiveRoute(path);
+  return route ? PAGE_TITLES[route] : "Page not found";
 };

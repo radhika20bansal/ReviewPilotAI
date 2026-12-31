@@ -7,7 +7,8 @@ import { RepositoriesPage } from "./pages/RepositoriesPage";
 import { ReviewHistoryPage } from "./pages/ReviewHistoryPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { PullRequestDetailsPage } from "./pages/PullRequestDetailsPage";
-import { APP_ROUTES, PULL_REQUEST_ROUTES } from "./navigation";
+import { ReviewDetailsPage } from "./pages/ReviewDetailsPage";
+import { APP_ROUTES, PULL_REQUEST_ROUTES, REVIEW_ROUTES } from "./navigation";
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
         <Route path={PULL_REQUEST_ROUTES.list} element={<PullRequestsPage />} />
         <Route path={PULL_REQUEST_ROUTES.details} element={<PullRequestDetailsPage />} />
         <Route path={APP_ROUTES.reviewHistory} element={<ReviewHistoryPage />} />
+        <Route path={REVIEW_ROUTES.details} element={<ReviewDetailsPage />} />
         <Route path={APP_ROUTES.settings} element={<SettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
