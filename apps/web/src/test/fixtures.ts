@@ -1,3 +1,7 @@
+import type {
+  DashboardOverview,
+  DashboardRecentReview,
+} from "../types/dashboard";
 import type { ApiErrorCode, ApiErrorResponse, PaginatedResponse } from "../types/api";
 import type {
   GitHubPullRequestDetails,
@@ -164,3 +168,71 @@ export function makeReviewSummary(overrides: Partial<StoredReview> = {}): Stored
 export const apiError = (code: ApiErrorCode, message: string): ApiErrorResponse => ({
   error: { code, message },
 });
+
+export function makeDashboardOverview(overrides: Partial<DashboardOverview> = {}): DashboardOverview {
+  return {
+    reviews: {
+      total: 12,
+      completed: 8,
+      failed: 2,
+      pending: 1,
+      running: 1,
+      ...overrides.reviews,
+    },
+    findings: {
+      total: 20,
+      critical: 2,
+      high: 4,
+      medium: 6,
+      low: 5,
+      info: 3,
+      ...overrides.findings,
+    },
+    repositories: overrides.repositories ?? 3,
+    pullRequests: overrides.pullRequests ?? 7,
+    agents: overrides.agents ?? [
+      { agentName: "bug", completed: 8, failed: 2, running: 1, pending: 1 },
+      { agentName: "security", completed: 9, failed: 1, running: 1, pending: 1 },
+      { agentName: "performance", completed: 7, failed: 3, running: 1, pending: 1 },
+      { agentName: "code-quality", completed: 8, failed: 2, running: 1, pending: 1 },
+    ],
+  };
+}
+
+export function makeEmptyDashboardOverview(): DashboardOverview {
+  return makeDashboardOverview({
+    reviews: { total: 0, completed: 0, failed: 0, pending: 0, running: 0 },
+    findings: { total: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+    repositories: 0,
+    pullRequests: 0,
+    agents: [
+      { agentName: "bug", completed: 0, failed: 0, running: 0, pending: 0 },
+      { agentName: "security", completed: 0, failed: 0, running: 0, pending: 0 },
+      { agentName: "performance", completed: 0, failed: 0, running: 0, pending: 0 },
+      { agentName: "code-quality", completed: 0, failed: 0, running: 0, pending: 0 },
+    ],
+  });
+}
+
+export function makeDashboardRecentReview(
+  overrides: Partial<DashboardRecentReview> = {},
+): DashboardRecentReview {
+  return {
+    id: 7,
+    status: "COMPLETED",
+    repositoryOwner: "acme",
+    repositoryName: "web-app",
+    pullRequestNumber: 42,
+    pullRequestTitle: "Add checkout validation",
+    headSha: "abcdef1234567890",
+    createdAt: "2026-12-20T10:00:00.000Z",
+    startedAt: "2026-12-20T10:00:00.000Z",
+    completedAt: "2026-12-20T10:00:03.000Z",
+    totalFindings: 3,
+    criticalFindings: 1,
+    highFindings: 1,
+    completedAgents: 4,
+    failedAgents: 0,
+    ...overrides,
+  };
+}

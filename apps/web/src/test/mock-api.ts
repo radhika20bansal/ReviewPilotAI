@@ -1,5 +1,6 @@
 import { AxiosError, AxiosHeaders, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
 import { api } from "../services/api";
+import { makeEmptyDashboardOverview } from "./fixtures";
 
 export type MockRequest = {
   url: string;
@@ -22,6 +23,8 @@ export function mockApi() {
   handlers.set("/api/health", () =>
     ok({ data: { status: "ok", service: "reviewpilot-api", timestamp: "2026-12-30T00:00:00Z" } }),
   );
+  handlers.set("/api/dashboard/overview", () => ok({ data: makeEmptyDashboardOverview() }));
+  handlers.set("/api/dashboard/recent-reviews", () => ok({ data: [] }));
 
   api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
     const request: MockRequest = {
