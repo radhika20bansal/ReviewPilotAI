@@ -11,6 +11,7 @@ import {
   type AgentName,
   type ExecutionStatus,
   type StoredAgentExecution,
+  type StoredFinding,
   type StoredReview,
   type StoredReviewSummary,
 } from "../types/review";
@@ -86,6 +87,25 @@ export const paginated = <T>(
   data,
   pagination: { page: 1, perPage: 20, hasNextPage: false, ...pagination },
 });
+
+export function makeFinding(overrides: Partial<StoredFinding> = {}): StoredFinding {
+  return {
+    id: 21,
+    reviewId: 7,
+    agentExecutionId: 11,
+    agentName: "security",
+    severity: "HIGH",
+    category: "secrets",
+    title: "Hardcoded secret",
+    description: "A credential is assigned in source and may be leaked.",
+    filePath: "src/config.ts",
+    startLine: 12,
+    endLine: 14,
+    suggestion: "Load the secret from configuration.",
+    createdAt: "2026-12-20T10:00:01.000Z",
+    ...overrides,
+  };
+}
 
 export function makeExecution(
   agentName: AgentName,

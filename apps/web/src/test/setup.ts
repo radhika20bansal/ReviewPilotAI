@@ -28,6 +28,14 @@ class ResizeObserverStub {
 globalThis.ResizeObserver = ResizeObserverStub;
 window.scrollTo = () => {};
 
+Object.defineProperty(navigator, "clipboard", {
+  configurable: true,
+  value: {
+    writeText: async () => {},
+    readText: async () => "",
+  },
+});
+
 const getComputedStyle = window.getComputedStyle.bind(window);
 window.getComputedStyle = (element) => getComputedStyle(element);
 
