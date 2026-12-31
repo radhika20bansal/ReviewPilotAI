@@ -271,3 +271,54 @@ export type StoredReviewSummary = {
 export type StoredReview = StoredReviewSummary & {
   executions: StoredAgentExecution[];
 };
+
+export type DashboardReviewStats = {
+  total: number;
+  completed: number;
+  failed: number;
+  pending: number;
+  running: number;
+};
+
+export type DashboardFindingStats = {
+  total: number;
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  info: number;
+};
+
+export type DashboardAgentStats = {
+  agentName: AgentName;
+  completed: number;
+  failed: number;
+  running: number;
+  pending: number;
+};
+
+export type DashboardOverview = {
+  reviews: DashboardReviewStats;
+  findings: DashboardFindingStats;
+  repositories: number;
+  pullRequests: number;
+  agents: DashboardAgentStats[];
+};
+
+export type DashboardRecentReview = {
+  id: number;
+  status: ExecutionStatus;
+  repositoryOwner: string;
+  repositoryName: string;
+  pullRequestNumber: number;
+  pullRequestTitle: string;
+  headSha: string;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  totalFindings: number;
+  criticalFindings: number;
+  highFindings: number;
+  completedAgents: number;
+  failedAgents: number;
+};
