@@ -66,6 +66,17 @@ describe("errorHandler", () => {
     assert.equal(res.body?.error.message, "A review is already running for this pull request.");
   });
 
+  it("includes the running review ID on a duplicate start conflict", () => {
+    const res = handle(
+      new ConflictError("A review is already running for this pull request.", [
+        { path: "reviewId", message: "12" },
+      ]),
+    );
+
+    assert.equal(res.statusCode, 409);
+    assert.deepEqual(res.body?.error.details, [{ path: "reviewId", message: "12" }]);
+  });
+
   it("maps a mid-review head SHA change to 422", () => {
     const res = handle(new StalePullRequestError());
 

@@ -357,9 +357,15 @@ describe("review persistence", () => {
     const { saved, pullRequest } = await seedPullRequest();
     await startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha });
 
+    const running = await prisma.review.findFirstOrThrow({
+      where: { pullRequestId: saved.id, headSha: pullRequest.headSha },
+    });
     await assert.rejects(
       () => startReview({ pullRequestId: saved.id, headSha: pullRequest.headSha }),
-      (error: unknown) => error instanceof ConflictError,
+      (error: unknown) =>
+        error instanceof ConflictError &&
+        error.details?.[0]?.path === "reviewId" &&
+        error.details[0].message === String(running.id),
     );
 
     const reviews = await prisma.review.findMany({ where: { pullRequestId: saved.id } });

@@ -79,7 +79,9 @@ export const startReview = (input: StartReviewInput): Promise<PersistedReview> =
     });
 
     if (inFlight) {
-      throw new ConflictError("A review is already running for this pull request.");
+      throw new ConflictError("A review is already running for this pull request.", [
+        { path: "reviewId", message: String(inFlight.id) },
+      ]);
     }
 
     return tx.review.create({

@@ -177,7 +177,11 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, nex
     body = { code: error.code, message: error.message };
   } else if (error instanceof ConflictError) {
     status = 409;
-    body = { code: error.code, message: error.message };
+    body = {
+      code: error.code,
+      message: error.message,
+      ...(error.details ? { details: error.details } : {}),
+    };
   } else if (error instanceof StalePullRequestError || error instanceof ReviewLimitError) {
     status = 422;
     body = { code: error.code, message: error.message };
