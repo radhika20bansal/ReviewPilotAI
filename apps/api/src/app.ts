@@ -3,6 +3,7 @@ import express from "express";
 import { healthRouter } from "./routes/health.router.js";
 import { githubRouter } from "./routes/github.router.js";
 import { syncRouter } from "./routes/sync.router.js";
+import { dashboardRouter } from "./routes/dashboard.router.js";
 import { reviewRouter } from "./routes/review.router.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { env } from "./config/env.js";
@@ -19,6 +20,7 @@ export function createApp() {
   app.use("/api/github", githubRouter);
   app.use("/api/sync", syncRouter);
   app.use("/api/reviews", reviewRouter);
+  app.use("/api/dashboard", dashboardRouter);
   app.use(errorHandler);
 
   return app;
