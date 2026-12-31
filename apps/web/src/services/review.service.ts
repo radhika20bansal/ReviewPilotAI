@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PullRequestParams } from "../types/github";
+import type { PaginationParams, PullRequestParams } from "../types/github";
 import {
   AGENT_NAMES,
   EXECUTION_STATUSES,
@@ -9,6 +9,7 @@ import {
   type StoredReview,
   type StoredReviewSummary,
 } from "../types/review";
+import type { PaginatedResponse } from "../types/api";
 import { apiGetData, apiGetPaginated, apiPostData } from "./api";
 import { parseResponse } from "./api-error";
 
@@ -63,6 +64,8 @@ const reviewSummaryShape = {
   status: statusSchema,
   summary: z.string().nullable(),
   findingCount: countSchema,
+  completedAgentCount: countSchema,
+  failedAgentCount: countSchema,
   startedAt: timestampSchema.nullable(),
   completedAt: timestampSchema.nullable(),
   createdAt: timestampSchema,
@@ -106,15 +109,28 @@ export async function getReviewFindings(
   return parseResponse(z.array(findingSchema), data);
 }
 
+export async function listReviewHistory(
+  params: PullRequestParams,
+  pagination: PaginationParams,
+  signal?: AbortSignal,
+): Promise<PaginatedResponse<StoredReviewSummary>> {
+  const { data, pagination: meta } = await apiGetPaginated<unknown>(pullRequestReviewsPath(params), {
+    params: pagination,
+    signal,
+    timeout: GET_REVIEW_TIMEOUT_MS,
+  });
+  return { data: parseResponse(z.array(reviewSummarySchema), data), pagination: meta };
+}
+
 // Conflict responses carry no review ID, so the newest reviews of the pull request are searched for it.
 export async function listRecentReviews(
   params: PullRequestParams,
   signal?: AbortSignal,
 ): Promise<StoredReviewSummary[]> {
-  const { data } = await apiGetPaginated<unknown>(pullRequestReviewsPath(params), {
-    params: { page: 1, perPage: CONFLICT_LOOKUP_SIZE },
+  const { data } = await listReviewHistory(
+    params,
+    { page: 1, perPage: CONFLICT_LOOKUP_SIZE },
     signal,
-    timeout: GET_REVIEW_TIMEOUT_MS,
-  });
-  return parseResponse(z.array(reviewSummarySchema), data);
+  );
+  return data;
 }

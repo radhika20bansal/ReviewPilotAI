@@ -2,7 +2,13 @@ import type { StoredReview } from "@reviewpilot/shared";
 import { beforeEach, describe, expect, expectTypeOf, it } from "vitest";
 import { apiError, makeFinding, makeReview, makeReviewSummary, paginated } from "../../test/fixtures";
 import { fail, mockApi, ok } from "../../test/mock-api";
-import { getReview, getReviewFindings, listRecentReviews, startReview } from "../review.service";
+import {
+  getReview,
+  getReviewFindings,
+  listRecentReviews,
+  listReviewHistory,
+  startReview,
+} from "../review.service";
 
 const REVIEWS = "/api/reviews/repos/acme/web-app/pulls/42";
 const params = { owner: "acme", repo: "web-app", pullNumber: 42 };
@@ -33,6 +39,16 @@ describe("review service", () => {
     await expect(getReview(7)).resolves.toEqual(makeReview());
     await expect(listRecentReviews(params)).resolves.toEqual([makeReviewSummary()]);
     expect(server.requestsTo(REVIEWS, "GET")[0]?.params).toEqual({ page: 1, perPage: 10 });
+  });
+
+  it("loads paginated review history with page and perPage", async () => {
+    const summaries = [makeReviewSummary({ id: 8 }), makeReviewSummary()];
+    server.on(REVIEWS, ok(paginated(summaries, { page: 2, perPage: 10, hasNextPage: true })));
+    await expect(listReviewHistory(params, { page: 2, perPage: 10 })).resolves.toEqual({
+      data: summaries,
+      pagination: { page: 2, perPage: 10, hasNextPage: true },
+    });
+    expect(server.requestsTo(REVIEWS, "GET")[0]?.params).toEqual({ page: 2, perPage: 10 });
   });
 
   it("loads persisted findings from the review findings endpoint", async () => {

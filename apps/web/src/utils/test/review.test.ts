@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { getActiveRoute, getPageTitle, reviewDetailsPath } from "../../navigation";
+import {
+  getActiveRoute,
+  getPageTitle,
+  reviewComparePath,
+  reviewDetailsPath,
+  reviewHistoryPath,
+} from "../../navigation";
 import { ApiClientError } from "../../services/api-error";
 import { makeReviewSummary } from "../../test/fixtures";
 import type { ApiClientErrorCode } from "../../types/api";
@@ -48,8 +54,14 @@ describe("review helpers", () => {
 
   it("maps the review details route", () => {
     expect(reviewDetailsPath(7)).toBe("/reviews/7");
+    expect(reviewHistoryPath({ owner: "acme", repo: "web-app", pullNumber: 42 })).toBe(
+      "/reviews/repos/acme/web-app/pulls/42",
+    );
+    expect(reviewComparePath(7, 8)).toBe("/reviews/compare/7/8");
     expect(getActiveRoute("/reviews/7")).toBe("/reviews");
+    expect(getActiveRoute("/reviews/repos/acme/web-app/pulls/42")).toBe("/reviews");
     expect(getPageTitle("/reviews/7")).toBe("Review Details");
+    expect(getPageTitle("/reviews/compare/7/8")).toBe("Review Comparison");
     expect(getPageTitle("/reviews")).toBe("Review History");
   });
 });

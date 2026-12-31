@@ -77,6 +77,11 @@ const toStoredExecution = (
   };
 };
 
+const countExecutionsByStatus = (
+  executions: { status: ReviewSummaryRecord["status"] }[],
+  status: ReviewSummaryRecord["status"],
+): number => executions.filter((execution) => execution.status === status).length;
+
 export const toStoredReviewSummary = (review: ReviewSummaryRecord): StoredReviewSummary => ({
   id: review.id,
   pullRequestId: review.pullRequestId,
@@ -86,6 +91,8 @@ export const toStoredReviewSummary = (review: ReviewSummaryRecord): StoredReview
   status: review.status,
   summary: review.summary,
   findingCount: review.agentExecutions.reduce((total, execution) => total + execution.findings.length, 0),
+  completedAgentCount: countExecutionsByStatus(review.agentExecutions, "COMPLETED"),
+  failedAgentCount: countExecutionsByStatus(review.agentExecutions, "FAILED"),
   startedAt: toIso(review.startedAt),
   completedAt: toIso(review.completedAt),
   createdAt: review.createdAt.toISOString(),
@@ -100,6 +107,8 @@ export const toStoredReview = (review: ReviewDetailRecord): StoredReview => ({
   status: review.status,
   summary: review.summary,
   findingCount: review.agentExecutions.reduce((total, execution) => total + execution.findings.length, 0),
+  completedAgentCount: countExecutionsByStatus(review.agentExecutions, "COMPLETED"),
+  failedAgentCount: countExecutionsByStatus(review.agentExecutions, "FAILED"),
   startedAt: toIso(review.startedAt),
   completedAt: toIso(review.completedAt),
   createdAt: review.createdAt.toISOString(),

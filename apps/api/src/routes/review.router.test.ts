@@ -250,6 +250,8 @@ describe("review API", () => {
     assert.equal(history.status, 200);
     assert.equal(history.body.data.length, 1);
     assert.equal(history.body.data[0]?.id, review.id);
+    assert.equal(history.body.data[0]?.completedAgentCount, 4);
+    assert.equal(history.body.data[0]?.failedAgentCount, 0);
     assert.equal(history.body.pagination.hasNextPage, false);
 
     const later = await startReview({ pullRequestId: saved.id, headSha: "c".repeat(40) });

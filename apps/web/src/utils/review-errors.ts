@@ -205,6 +205,37 @@ export function describeLoadFindingsError(cause: unknown): LoadReviewError {
   return describe("other", "Could not load findings", "Something went wrong on the server. Try again in a moment.");
 }
 
+export function describeLoadHistoryError(cause: unknown): LoadReviewError {
+  const error = toApiClientError(cause);
+  const { code, status, details } = error;
+  const describe = (kind: LoadReviewError["kind"], title: string, message: string): LoadReviewError => ({
+    kind,
+    title,
+    error: new ApiClientError(message, { code, status, details: kind === "other" ? details : undefined }),
+  });
+
+  if (code === "VALIDATION_ERROR" || status === 400) {
+    return describe("invalid", "Invalid repository or pull request", "Review history could not be loaded for this address.");
+  }
+  if (code === "DATABASE_NOT_FOUND" || status === 404) {
+    return describe(
+      "not-found",
+      "No stored pull request",
+      "This pull request has no stored review history yet. Start a review from the pull request page first.",
+    );
+  }
+  if (code === "TIMEOUT_ERROR" || status === 408 || status === 504) {
+    return describe("other", "Loading review history timed out", "The server took too long to respond. Try again.");
+  }
+  if (code === "NETWORK_ERROR" || code === "INVALID_RESPONSE") {
+    return describe("other", "Could not load review history", error.message);
+  }
+  if (code === "DATABASE_UNAVAILABLE") {
+    return describe("other", "The review database is unavailable", error.message);
+  }
+  return describe("other", "Could not load review history", "Something went wrong on the server. Try again in a moment.");
+}
+
 export function describeLoadReviewError(cause: unknown, reviewId: number): LoadReviewError {
   const error = toApiClientError(cause);
   const { code, status, details } = error;

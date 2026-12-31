@@ -261,6 +261,8 @@ export type StoredReviewSummary = {
   status: ExecutionStatus;
   summary: string | null;
   findingCount: number;
+  completedAgentCount: number;
+  failedAgentCount: number;
   startedAt: string | null;
   completedAt: string | null;
   createdAt: string;
