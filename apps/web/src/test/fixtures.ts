@@ -136,6 +136,7 @@ export const makeExecutions = (status: ExecutionStatus): StoredAgentExecution[] 
 export function makeReview(overrides: Partial<StoredReview> = {}): StoredReview {
   const status = overrides.status ?? "COMPLETED";
   const finished = status === "COMPLETED" || status === "FAILED";
+  const executions = overrides.executions ?? makeExecutions(status);
   return {
     id: 7,
     pullRequestId: 3,
@@ -145,10 +146,12 @@ export function makeReview(overrides: Partial<StoredReview> = {}): StoredReview 
     status,
     summary: finished ? "4 agents completed with no findings." : null,
     findingCount: 0,
+    completedAgentCount: executions.filter((execution) => execution.status === "COMPLETED").length,
+    failedAgentCount: executions.filter((execution) => execution.status === "FAILED").length,
     startedAt: status === "PENDING" ? null : "2026-12-20T10:00:00.000Z",
     completedAt: finished ? "2026-12-20T10:00:03.000Z" : null,
     createdAt: "2026-12-20T10:00:00.000Z",
-    executions: makeExecutions(status),
+    executions,
     ...overrides,
   };
 }
