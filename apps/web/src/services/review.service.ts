@@ -95,6 +95,17 @@ export async function getReview(reviewId: number, signal?: AbortSignal): Promise
   return parseResponse(reviewSchema, data);
 }
 
+export async function getReviewFindings(
+  reviewId: number,
+  signal?: AbortSignal,
+): Promise<StoredFinding[]> {
+  const data = await apiGetData<unknown>(`${REVIEWS_PATH}/${reviewId}/findings`, {
+    signal,
+    timeout: GET_REVIEW_TIMEOUT_MS,
+  });
+  return parseResponse(z.array(findingSchema), data);
+}
+
 // Conflict responses carry no review ID, so the newest reviews of the pull request are searched for it.
 export async function listRecentReviews(
   params: PullRequestParams,

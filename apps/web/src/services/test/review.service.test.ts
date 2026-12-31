@@ -1,8 +1,8 @@
 import type { StoredReview } from "@reviewpilot/shared";
 import { beforeEach, describe, expect, expectTypeOf, it } from "vitest";
-import { apiError, makeReview, makeReviewSummary, paginated } from "../../test/fixtures";
+import { apiError, makeFinding, makeReview, makeReviewSummary, paginated } from "../../test/fixtures";
 import { fail, mockApi, ok } from "../../test/mock-api";
-import { getReview, listRecentReviews, startReview } from "../review.service";
+import { getReview, getReviewFindings, listRecentReviews, startReview } from "../review.service";
 
 const REVIEWS = "/api/reviews/repos/acme/web-app/pulls/42";
 const params = { owner: "acme", repo: "web-app", pullNumber: 42 };
@@ -33,6 +33,42 @@ describe("review service", () => {
     await expect(getReview(7)).resolves.toEqual(makeReview());
     await expect(listRecentReviews(params)).resolves.toEqual([makeReviewSummary()]);
     expect(server.requestsTo(REVIEWS, "GET")[0]?.params).toEqual({ page: 1, perPage: 10 });
+  });
+
+  it("loads persisted findings from the review findings endpoint", async () => {
+    const findings = [makeFinding()];
+    server.on("/api/reviews/7/findings", ok({ data: findings }));
+    await expect(getReviewFindings(7)).resolves.toEqual(findings);
+    expect(server.requestsTo("/api/reviews/7/findings")).toHaveLength(1);
+  });
+
+  it("accepts an empty findings array", async () => {
+    server.on("/api/reviews/7/findings", ok({ data: [] }));
+    await expect(getReviewFindings(7)).resolves.toEqual([]);
+  });
+
+  it.each([
+    ["a missing envelope", [makeFinding()]],
+    ["an unknown agent", { data: [{ ...makeFinding(), agentName: "lint" }] }],
+    ["an unknown severity", { data: [{ ...makeFinding(), severity: "SEVERE" }] }],
+    ["a missing finding id", { data: [{ ...makeFinding(), id: undefined }] }],
+  ])("rejects findings with %s", async (_name, body) => {
+    server.on("/api/reviews/7/findings", ok(body));
+    await expect(getReviewFindings(7)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  });
+
+  it("preserves findings API errors", async () => {
+    server.on("/api/reviews/7/findings", fail(404, apiError("DATABASE_NOT_FOUND", "Review not found.")));
+    await expect(getReviewFindings(7)).rejects.toMatchObject({
+      status: 404,
+      code: "DATABASE_NOT_FOUND",
+    });
+
+    server.on("/api/reviews/7/findings", "network-error");
+    await expect(getReviewFindings(7)).rejects.toMatchObject({ code: "NETWORK_ERROR" });
+
+    server.on("/api/reviews/7/findings", fail(500, apiError("INTERNAL_ERROR", "Unexpected server error.")));
+    await expect(getReviewFindings(7)).rejects.toMatchObject({ status: 500, code: "INTERNAL_ERROR" });
   });
 
   it.each([

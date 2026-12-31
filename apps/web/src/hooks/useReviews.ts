@@ -1,7 +1,12 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getReview, listRecentReviews, startReview } from "../services/review.service";
+import {
+  getReview,
+  getReviewFindings,
+  listRecentReviews,
+  startReview,
+} from "../services/review.service";
 import type { GitHubPullRequestDetails, PullRequestParams } from "../types/github";
-import type { StoredReview } from "../types/review";
+import type { ExecutionStatus, StoredReview } from "../types/review";
 import {
   REVIEW_POLL_INTERVAL_MS,
   findConflictingReview,
@@ -18,6 +23,7 @@ const pullRequestKey = ({ owner, repo, pullNumber }: PullRequestParams) =>
 export const reviewQueryKeys = {
   all: ["reviews"] as const,
   detail: (reviewId: number) => ["reviews", "detail", reviewId] as const,
+  findings: (reviewId: number) => ["reviews", "findings", reviewId] as const,
   conflict: (params: PullRequestParams, headSha: string) =>
     ["reviews", "conflict", ...pullRequestKey(params), headSha] as const,
   start: (params: PullRequestParams) => ["reviews", "start", ...pullRequestKey(params)] as const,
@@ -41,6 +47,24 @@ export function useReview(reviewId: number) {
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: isActive,
     refetchOnReconnect: isActive,
+  });
+}
+
+export function useReviewFindings(reviewId: number, status: ExecutionStatus | undefined) {
+  const active = status !== undefined && isReviewActive(status);
+
+  return useQuery({
+    queryKey: reviewQueryKeys.findings(reviewId),
+    queryFn: ({ signal }) => getReviewFindings(reviewId, signal),
+    enabled: status !== undefined,
+    retry: false,
+    // Finished reviews never change. Active reviews can persist findings as agents complete.
+    staleTime: active ? REVIEW_POLL_INTERVAL_MS : Infinity,
+    refetchInterval: ({ state }) =>
+      state.status === "error" || !active ? false : REVIEW_POLL_INTERVAL_MS,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: active,
+    refetchOnReconnect: active,
   });
 }
 
