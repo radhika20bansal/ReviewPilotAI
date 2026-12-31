@@ -113,7 +113,7 @@ describe("PullRequestsPage", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Could not load pull requests");
-    expect(alert).toHaveTextContent("GitHub API rate limit exceeded.");
+    expect(alert).toHaveTextContent("GitHub is limiting requests from ReviewPilot.");
     expect(server.requestsTo(PULLS)).toHaveLength(1);
 
     server.on(PULLS, ok(paginated(pullRequests)));

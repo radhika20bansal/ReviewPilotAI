@@ -41,6 +41,9 @@ export function AppLayout() {
 
   return (
     <Layout className="app-shell">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       <Sider
         className="app-sider"
         width={240}
@@ -101,7 +104,7 @@ export function AppLayout() {
           </div>
           <ApiStatusTag />
         </Header>
-        <Content className="app-content">
+        <Content className="app-content" id="main-content">
           <Outlet />
         </Content>
       </Layout>

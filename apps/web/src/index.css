@@ -34,6 +34,27 @@ body {
   min-height: 100vh;
 }
 
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -48px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--rp-surface);
+  color: var(--rp-text);
+  box-shadow: 0 0 0 2px var(--rp-primary);
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--rp-primary);
+  outline-offset: 2px;
+}
+
 .app-sider {
   border-right: 1px solid var(--rp-border);
   position: sticky !important;
@@ -782,7 +803,8 @@ li.list-row:hover {
 }
 
 .start-review-error:focus {
-  outline: none;
+  outline: 2px solid var(--rp-primary);
+  outline-offset: 2px;
 }
 
 .start-review-error .ant-alert-warning {
@@ -1299,6 +1321,13 @@ li.list-row:hover {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 16px;
+}
+
+.compare-shas > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .compare-findings {

@@ -64,7 +64,9 @@ export function useReviewFindings(reviewId: number, status: ExecutionStatus | un
     // Finished reviews never change. Active reviews can persist findings as agents complete.
     staleTime: active ? REVIEW_POLL_INTERVAL_MS : Infinity,
     refetchInterval: ({ state }) =>
-      state.status === "error" || !active ? false : REVIEW_POLL_INTERVAL_MS,
+      state.status === "error" || !active
+        ? false
+        : reviewPollInterval({ status: "RUNNING" }, state.dataUpdateCount),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: active,
     refetchOnReconnect: active,

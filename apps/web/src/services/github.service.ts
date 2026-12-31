@@ -18,6 +18,7 @@ import { parseResponse } from "./api-error";
 
 // The API has no repository search, so up to this many pages are loaded for client-side filtering.
 export const MAX_REPOSITORY_PAGES = 10;
+export const GITHUB_GET_TIMEOUT_MS = 20_000;
 
 const userSchema: z.ZodType<GitHubUser> = z.object({
   id: z.number(),
@@ -83,7 +84,11 @@ async function getValidatedPage<T>(
   params: PaginationParams | ListRepositoriesParams,
   signal?: AbortSignal,
 ): Promise<PaginatedResponse<T>> {
-  const { data, pagination } = await apiGetPaginated<unknown>(url, { params, signal });
+  const { data, pagination } = await apiGetPaginated<unknown>(url, {
+    params,
+    signal,
+    timeout: GITHUB_GET_TIMEOUT_MS,
+  });
   return { data: parseResponse(z.array(schema), data), pagination };
 }
 
@@ -128,6 +133,7 @@ export async function getPullRequest(
 ): Promise<GitHubPullRequestDetails> {
   const data = await apiGetData<unknown>(`${pullRequestsPath(params)}/${params.pullNumber}`, {
     signal,
+    timeout: GITHUB_GET_TIMEOUT_MS,
   });
   return parseResponse(pullRequestDetailsSchema, data);
 }

@@ -74,8 +74,82 @@ describe("compareReviews", () => {
     expect(result.severityDeltas.CRITICAL).toBe(-1);
     expect(result.severityDeltas.LOW).toBe(1);
     expect(result.unchanged).toHaveLength(1);
+    expect(result.severityChanged).toHaveLength(0);
     expect(result.removed.map((finding) => finding.title)).toEqual(["SQL injection"]);
     expect(result.introduced.map((finding) => finding.title)).toEqual(["TODO left in code"]);
+  });
+
+  it("treats a description-only change as the same finding", () => {
+    const result = compareReviews(
+      baseline,
+      candidate,
+      [secret()],
+      [secret({ id: 11, reviewId: 8, description: "The credential is still present with extra context." })],
+    );
+
+    expect(result.kind).toBe("ready");
+    if (result.kind !== "ready") {
+      return;
+    }
+    expect(result.unchanged).toHaveLength(1);
+    expect(result.introduced).toHaveLength(0);
+    expect(result.removed).toHaveLength(0);
+    expect(result.severityChanged).toHaveLength(0);
+  });
+
+  it("reports severity changes for matched findings", () => {
+    const result = compareReviews(
+      baseline,
+      candidate,
+      [secret({ severity: "HIGH" })],
+      [secret({ id: 11, reviewId: 8, severity: "CRITICAL" })],
+    );
+
+    expect(result.kind).toBe("ready");
+    if (result.kind !== "ready") {
+      return;
+    }
+    expect(result.unchanged).toHaveLength(0);
+    expect(result.severityChanged).toHaveLength(1);
+    expect(result.severityChanged[0]?.baseline?.severity).toBe("HIGH");
+    expect(result.severityChanged[0]?.candidate?.severity).toBe("CRITICAL");
+    expect(result.severityDeltas.HIGH).toBe(-1);
+    expect(result.severityDeltas.CRITICAL).toBe(1);
+  });
+
+  it("does not match findings from different agents even when other fields agree", () => {
+    const result = compareReviews(
+      baseline,
+      candidate,
+      [secret({ agentName: "security" })],
+      [secret({ id: 11, reviewId: 8, agentName: "bug" })],
+    );
+
+    expect(result.kind).toBe("ready");
+    if (result.kind !== "ready") {
+      return;
+    }
+    expect(result.unchanged).toHaveLength(0);
+    expect(result.removed).toHaveLength(1);
+    expect(result.introduced).toHaveLength(1);
+  });
+
+  it("lists duplicate identities separately instead of pairing them by array position", () => {
+    const result = compareReviews(
+      baseline,
+      candidate,
+      [secret({ id: 1 }), secret({ id: 2 })],
+      [secret({ id: 11, reviewId: 8 }), secret({ id: 12, reviewId: 8 })],
+    );
+
+    expect(result.kind).toBe("ready");
+    if (result.kind !== "ready") {
+      return;
+    }
+    expect(result.unchanged).toHaveLength(0);
+    expect(result.introduced).toHaveLength(0);
+    expect(result.removed).toHaveLength(0);
+    expect(result.unmatched).toHaveLength(4);
   });
 
   it("does not mark findings as unchanged from titles alone", () => {

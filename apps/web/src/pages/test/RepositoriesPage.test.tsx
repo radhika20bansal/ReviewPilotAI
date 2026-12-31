@@ -106,7 +106,7 @@ describe("RepositoriesPage", () => {
 
     server.on(REPOS, fail(502, apiError("GITHUB_UNAVAILABLE", "GitHub request failed.")));
     await user.click(screen.getByRole("button", { name: /Refresh/ }));
-    expect(await screen.findByText("GitHub request failed.")).toBeInTheDocument();
+    expect(await screen.findByText("GitHub is not responding. Wait a moment, then try again.")).toBeInTheDocument();
     expect(await findRows()).toHaveLength(3);
   });
 

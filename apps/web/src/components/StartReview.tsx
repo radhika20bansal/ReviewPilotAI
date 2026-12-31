@@ -9,7 +9,7 @@ import { Button, Modal, Typography } from "antd";
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useConflictingReview, useStartReview } from "../hooks/useReviews";
-import { APP_ROUTES, pullRequestsPath, reviewDetailsPath } from "../navigation";
+import { APP_ROUTES, pullRequestsPath, reviewDetailsPath, reviewHistoryPath } from "../navigation";
 import type { GitHubPullRequestDetails, PullRequestParams } from "../types/github";
 import { AGENT_NAMES } from "../types/review";
 import { AGENT_INFO, isReviewActive } from "../utils/review";
@@ -113,6 +113,8 @@ function StartReviewErrorAlert({ params, headSha, error, onRetry, retrying }: St
               <NavigateButton to={APP_ROUTES.repositories}>Go to repositories</NavigateButton>
             ) : described.kind === "not-found" ? (
               <NavigateButton to={pullRequestsPath(params)}>Back to pull requests</NavigateButton>
+            ) : described.kind === "timeout" || described.kind === "network" || described.kind === "server" ? (
+              <NavigateButton to={reviewHistoryPath(params)}>Check review history</NavigateButton>
             ) : undefined
           }
         />

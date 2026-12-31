@@ -26,6 +26,7 @@ import {
   pluralize,
   safeExternalUrl,
 } from "../utils/github";
+import { describeGitHubLoadError } from "../utils/github-errors";
 
 const mergeableLabel = (mergeable: boolean | null): string => {
   if (mergeable === null) {
@@ -195,7 +196,7 @@ function PullRequestDetails({ params }: { params: PullRequestParams }) {
       {query.isError ? (
         <ErrorState
           title="Could not load pull request"
-          error={query.error}
+          error={describeGitHubLoadError(query.error)}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
           extraAction={backButton}

@@ -24,7 +24,8 @@ export type StartReviewError = {
   existingReviewId?: number;
 };
 
-const MAY_EXIST = "The review may still have been created, so retrying could start a second one.";
+const MAY_EXIST =
+  "The review may still have been created. Check review history before retrying, because retrying could start a second review.";
 
 // Several backend failures share one error code, so the known messages tell them apart.
 const OTHER_CONFLICTS = [

@@ -12,7 +12,7 @@ import { APP_ROUTES, reviewComparePath, reviewDetailsPath, reviewHistoryPath } f
 import type { StoredFinding, StoredReview } from "../types/review";
 import { FINDING_SEVERITY_ORDER, SEVERITY_LABELS, formatFindingLocation } from "../utils/findings";
 import { formatDate } from "../utils/github";
-import { parseReviewId, reviewPullRequestParams } from "../utils/review";
+import { AGENT_INFO, parseReviewId, reviewPullRequestParams } from "../utils/review";
 import { compareReviews, formatCountDelta } from "../utils/review-comparison";
 import { describeLoadFindingsError, describeLoadReviewError } from "../utils/review-errors";
 
@@ -42,13 +42,22 @@ function InvalidComparison() {
 function FindingLine({ finding, reviewId }: { finding: StoredFinding; reviewId: number }) {
   return (
     <li className="compare-finding">
+      <FindingMeta finding={finding} reviewId={reviewId} />
+    </li>
+  );
+}
+
+function FindingMeta({ finding, reviewId }: { finding: StoredFinding; reviewId: number }) {
+  return (
+    <>
       <FindingSeverityTag severity={finding.severity} />
       <Link to={reviewDetailsPath(reviewId)}>{finding.title}</Link>
       <Typography.Text type="secondary">
-        {finding.category}
+        {AGENT_INFO[finding.agentName].label}
+        {` · ${finding.category}`}
         {formatFindingLocation(finding) ? ` · ${formatFindingLocation(finding)}` : " · No file location recorded"}
       </Typography.Text>
-    </li>
+    </>
   );
 }
 
@@ -288,6 +297,23 @@ function ComparisonLoader({ leftId, rightId }: { leftId: number; rightId: number
                     {comparison.removed.map((finding) => (
                       <FindingLine key={finding.id} finding={finding} reviewId={baseline.id} />
                     ))}
+                  </ul>
+                )}
+              </Card>
+              <Card title={`Severity changes (${comparison.severityChanged.length})`}>
+                {comparison.severityChanged.length === 0 ? (
+                  <Typography.Text type="secondary">No matched findings changed severity.</Typography.Text>
+                ) : (
+                  <ul className="compare-finding-list">
+                    {comparison.severityChanged.map(({ baseline: previous, candidate: next }) =>
+                      previous && next ? (
+                        <li key={`${previous.id}-${next.id}`} className="compare-finding">
+                          <FindingSeverityTag severity={previous.severity} />
+                          <Typography.Text type="secondary">to</Typography.Text>
+                          <FindingMeta finding={next} reviewId={candidate.id} />
+                        </li>
+                      ) : null,
+                    )}
                   </ul>
                 )}
               </Card>

@@ -25,6 +25,7 @@ export type ReviewComparison =
       introduced: StoredFinding[];
       removed: StoredFinding[];
       unchanged: ComparedFinding[];
+      severityChanged: ComparedFinding[];
       unmatched: ComparedFinding[];
       findingsComparable: boolean;
       findingsMessage: string | null;
@@ -35,13 +36,14 @@ const normalize = (value: string): string => value.trim().toLowerCase();
 const hasText = (value: string | null | undefined): value is string =>
   typeof value === "string" && value.trim() !== "";
 
-// Title alone is never enough. Category, file path and a start line are required before two
-// findings can be treated as the same issue across reviews.
+// Title alone is never enough. Agent, category, file path and a start line are required before two
+// findings can be treated as the same issue across reviews. Descriptions may change without
+// creating a new identity.
 export function findingIdentity(finding: StoredFinding): FindingIdentity {
-  if (!hasText(finding.category) || !hasText(finding.title)) {
+  if (!hasText(finding.agentName) || !hasText(finding.category) || !hasText(finding.title)) {
     return {
       kind: "insufficient",
-      reason: "Category or title is missing, so this finding cannot be matched reliably.",
+      reason: "Agent, category or title is missing, so this finding cannot be matched reliably.",
     };
   }
   if (!hasText(finding.filePath) || finding.startLine === null) {
@@ -54,6 +56,7 @@ export function findingIdentity(finding: StoredFinding): FindingIdentity {
   return {
     kind: "matchable",
     key: [
+      finding.agentName,
       normalize(finding.category),
       normalize(finding.title),
       finding.filePath.trim(),
@@ -127,13 +130,19 @@ export function compareReviews(
   const baselineIndex = indexFindings(baselineFindings);
   const candidateIndex = indexFindings(candidateFindings);
   const unchanged: ComparedFinding[] = [];
+  const severityChanged: ComparedFinding[] = [];
   const removed: StoredFinding[] = [];
   const introduced: StoredFinding[] = [];
 
   for (const [key, finding] of baselineIndex.unique) {
     const match = candidateIndex.unique.get(key);
     if (match) {
-      unchanged.push({ baseline: finding, candidate: match });
+      const pair = { baseline: finding, candidate: match };
+      if (finding.severity === match.severity) {
+        unchanged.push(pair);
+      } else {
+        severityChanged.push(pair);
+      }
     } else {
       removed.push(finding);
     }
@@ -162,7 +171,7 @@ export function compareReviews(
       "One of these reviews did not finish cleanly. Finding comparison uses only the results that were stored.";
   } else if (baselineFindings.length + candidateFindings.length > 0 && matchableCount === 0) {
     findingsMessage =
-      "These findings cannot be compared reliably. Matching needs category, title, file path and line location, and titles alone are not treated as the same issue.";
+      "These findings cannot be compared reliably. Matching needs agent, category, title, file path and line location, and titles alone are not treated as the same issue.";
   } else if (unmatched.length > 0) {
     findingsMessage =
       "Some findings are missing a file location or share the same identity fields, so they are listed separately instead of being treated as new or unchanged.";
@@ -176,6 +185,7 @@ export function compareReviews(
     introduced,
     removed,
     unchanged,
+    severityChanged,
     unmatched,
     findingsComparable,
     findingsMessage,

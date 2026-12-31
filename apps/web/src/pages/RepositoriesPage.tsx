@@ -12,6 +12,7 @@ import { useListParams } from "../hooks/useListParams";
 import { APP_ROUTES } from "../navigation";
 import { REPOSITORY_SORTS, type RepositorySort, type VisibilityFilter } from "../types/github";
 import { filterRepositories, parseOption, parsePage, pluralize } from "../utils/github";
+import { describeGitHubLoadError } from "../utils/github-errors";
 
 const PAGE_SIZE = 20;
 const VISIBILITY_FILTERS: readonly VisibilityFilter[] = ["all", "public", "private"];
@@ -61,7 +62,7 @@ export function RepositoriesPage() {
       {query.isError ? (
         <ErrorState
           title="Could not load repositories"
-          error={query.error}
+          error={describeGitHubLoadError(query.error)}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
         />

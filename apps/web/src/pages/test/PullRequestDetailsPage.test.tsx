@@ -87,6 +87,7 @@ describe("PullRequestDetailsPage", () => {
 describe("existing routes", () => {
   it("keeps the dashboard health check working", async () => {
     renderApp("/");
+    expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main-content");
     expect(await screen.findByText("Server ok")).toBeInTheDocument();
     expect(await screen.findByText("API connected")).toBeInTheDocument();
   });

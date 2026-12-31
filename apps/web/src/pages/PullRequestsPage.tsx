@@ -14,6 +14,7 @@ import { useListParams } from "../hooks/useListParams";
 import { APP_ROUTES } from "../navigation";
 import { MAX_PAGE, type DraftFilter, type RepositoryParams } from "../types/github";
 import { filterPullRequests, parseOption, parsePage, pluralize } from "../utils/github";
+import { describeGitHubLoadError } from "../utils/github-errors";
 
 const PER_PAGE_OPTIONS = [10, 20, 50, 100] as const;
 const DEFAULT_PER_PAGE = 20;
@@ -79,7 +80,7 @@ function RepositoryPullRequests({ repository }: { repository: RepositoryParams }
       {query.isError ? (
         <ErrorState
           title="Could not load pull requests"
-          error={query.error}
+          error={describeGitHubLoadError(query.error)}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
           extraAction={browseButton}

@@ -168,6 +168,7 @@ describe("ReviewDetailsPage", () => {
     await user.click(screen.getByRole("button", { name: /Refresh/ }));
     expect(await region.findByText("Failed")).toBeInTheDocument();
     expect(fetches()).toBe(2);
+    expect(server.requests.filter((request) => request.method === "POST")).toHaveLength(0);
   });
 });
 

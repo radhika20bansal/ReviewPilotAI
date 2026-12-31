@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { getActiveRoute, pullRequestDetailsPath, pullRequestsPath } from "../../navigation";
+import { ApiClientError } from "../../services/api-error";
 import { makePullRequest, makeRepository } from "../../test/fixtures";
+import { describeGitHubLoadError } from "../github-errors";
 import {
   filterPullRequests,
   filterRepositories,
@@ -71,5 +73,23 @@ describe("github utils", () => {
     const pulls = [makePullRequest({ number: 5 }), makePullRequest({ number: 9, draft: true })];
     expect(filterPullRequests(pulls, { search: "#9", draft: "all" })).toEqual([pulls[1]]);
     expect(filterPullRequests(pulls, { search: "", draft: "ready" })).toEqual([pulls[0]]);
+  });
+});
+
+describe("describeGitHubLoadError", () => {
+  it("explains rate limits, timeouts and GitHub outages", () => {
+    expect(
+      describeGitHubLoadError(
+        new ApiClientError("GitHub API rate limit exceeded.", { status: 429, code: "GITHUB_RATE_LIMITED" }),
+      ).message,
+    ).toMatch(/limiting requests/);
+    expect(
+      describeGitHubLoadError(new ApiClientError("timeout", { status: null, code: "TIMEOUT_ERROR" })).message,
+    ).toMatch(/too long/);
+    expect(
+      describeGitHubLoadError(
+        new ApiClientError("GitHub request failed.", { status: 502, code: "GITHUB_UNAVAILABLE" }),
+      ).message,
+    ).toMatch(/not responding/);
   });
 });

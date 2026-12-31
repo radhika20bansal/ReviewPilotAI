@@ -138,6 +138,7 @@ describe("review start errors", () => {
     const { user, dialog, location } = await confirm(fail(500, apiError("INTERNAL_ERROR", "Unexpected server error.")));
     expect(await dialog.findByText("Could not start the review")).toBeInTheDocument();
     expect(dialog.getByText(/may still have been created/)).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Check review history" })).toBeInTheDocument();
     expect(submissions()).toBe(1);
     expect(location()).toBe(ROUTE);
 
@@ -150,6 +151,7 @@ describe("review start errors", () => {
   it("clears the error when the dialog is reopened", async () => {
     const { user, dialog } = await confirm("network-error");
     expect(await dialog.findByText("Could not reach ReviewPilot")).toBeInTheDocument();
+    expect(dialog.getByText(/Check review history before retrying/)).toBeInTheDocument();
     await user.click(dialog.getByText("Close"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 

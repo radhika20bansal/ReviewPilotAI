@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { REVIEW_POLL_INTERVAL_MS } from "../../utils/review";
 import {
   apiError,
   makeExecution,
@@ -369,5 +370,39 @@ describe("review finding states", () => {
     serveFindings(findings);
     await user.click(section.getByRole("button", { name: /Retry/ }));
     expect(await findingCards()).toHaveLength(5);
+  });
+});
+
+describe("findings polling", () => {
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("polls findings while the review is running and stops after it finishes", async () => {
+    serveReview(makeReview({ status: "RUNNING" }));
+    serveFindings([]);
+    renderApp(ROUTE);
+    expect(await screen.findByText("Findings not yet available")).toBeInTheDocument();
+    expect(server.requestsTo(FINDINGS)).toHaveLength(1);
+
+    serveFindings([findings[1]!]);
+    await advance(REVIEW_POLL_INTERVAL_MS);
+    expect(await screen.findByText("Hardcoded secret")).toBeInTheDocument();
+    expect(server.requestsTo(FINDINGS).length).toBeGreaterThan(1);
+
+    const polled = server.requestsTo(FINDINGS).length;
+    serveReview(makeReview({ status: "COMPLETED", findingCount: 1 }));
+    await advance(REVIEW_POLL_INTERVAL_MS);
+    await screen.findByText("The review finished. All 4 agents completed successfully.");
+    const afterFinish = server.requestsTo(FINDINGS).length;
+    await advance(REVIEW_POLL_INTERVAL_MS * 5);
+    expect(server.requestsTo(FINDINGS).length).toBe(afterFinish);
+    expect(afterFinish).toBeGreaterThanOrEqual(polled);
   });
 });
