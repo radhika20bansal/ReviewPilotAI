@@ -1,4 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import {
   getReview,
   getReviewFindings,
@@ -16,6 +17,7 @@ import {
   reviewPullRequestParams,
 } from "../utils/review";
 import { describeStartReviewError } from "../utils/review-errors";
+import { dashboardQueryKeys } from "./useDashboard";
 import { githubQueryKeys } from "./useGitHub";
 
 const pullRequestKey = ({ owner, repo, pullNumber }: PullRequestParams) =>
@@ -38,12 +40,14 @@ const isActive = ({ state }: CachedReview): boolean =>
   state.data !== undefined && isReviewActive(state.data.status);
 
 export function useReview(reviewId: number) {
-  return useQuery({
+  const queryClient = useQueryClient();
+  const wasActive = useRef(false);
+  const query = useQuery({
     queryKey: reviewQueryKeys.detail(reviewId),
     queryFn: ({ signal }) => getReview(reviewId, signal),
     retry: false,
     // Finished reviews never change, and a just-created review is already in the cache.
-    staleTime: (query) => (isActive(query) ? REVIEW_POLL_INTERVAL_MS : Infinity),
+    staleTime: (cached) => (isActive(cached) ? REVIEW_POLL_INTERVAL_MS : Infinity),
     // Polling pauses after a failed request until the user retries.
     refetchInterval: ({ state }) =>
       state.status === "error" ? false : reviewPollInterval(state.data, state.dataUpdateCount),
@@ -51,6 +55,17 @@ export function useReview(reviewId: number) {
     refetchOnWindowFocus: isActive,
     refetchOnReconnect: isActive,
   });
+
+  useEffect(() => {
+    const status = query.data?.status;
+    const active = status !== undefined && isReviewActive(status);
+    if (wasActive.current && status !== undefined && !active) {
+      void queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.all });
+    }
+    wasActive.current = active;
+  }, [query.data?.status, queryClient]);
+
+  return query;
 }
 
 export function useReviewFindings(reviewId: number, status: ExecutionStatus | undefined) {
@@ -86,6 +101,9 @@ export function useStartReview(params: PullRequestParams) {
     retry: false,
     // Fail immediately when offline instead of sending the request later without warning.
     networkMode: "always",
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.all });
+    },
     onSuccess: (review) => {
       queryClient.setQueryData(reviewQueryKeys.detail(review.id), review);
 
