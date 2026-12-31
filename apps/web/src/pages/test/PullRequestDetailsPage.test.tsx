@@ -34,7 +34,7 @@ describe("PullRequestDetailsPage", () => {
       "https://github.com/acme/web-app/pull/42",
     );
 
-    expect(screen.getByRole("button", { name: /Start review/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Start review/ })).toBeEnabled();
     expect(server.requests.some((request) => request.url.startsWith("/api/reviews"))).toBe(false);
 
     const breadcrumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
