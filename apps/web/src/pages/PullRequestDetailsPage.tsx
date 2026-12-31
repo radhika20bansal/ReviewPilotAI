@@ -16,7 +16,7 @@ import { PageHeader, type BreadcrumbItem } from "../components/PageHeader";
 import { PullRequestDescription } from "../components/PullRequestDescription";
 import { StartReview } from "../components/StartReview";
 import { useInvalidatePullRequests, usePullRequest } from "../hooks/useGitHub";
-import { APP_ROUTES, pullRequestsPath } from "../navigation";
+import { APP_ROUTES, pullRequestsPath, reviewHistoryPath } from "../navigation";
 import { ApiClientError } from "../services/api-error";
 import type { GitHubPullRequestDetails, PullRequestParams } from "../types/github";
 import {
@@ -150,6 +150,9 @@ function PullRequestOverview({ params, pullRequest, refreshing }: PullRequestOve
               </li>
             </ul>
             <StartReview params={params} pullRequest={pullRequest} refreshingPullRequest={refreshing} />
+            <div className="review-details-notice">
+              <NavigateButton to={reviewHistoryPath(params)}>View review history</NavigateButton>
+            </div>
           </Card>
         </div>
       </div>

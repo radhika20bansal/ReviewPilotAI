@@ -13,7 +13,7 @@ import { AgentExecutionList, Fact, ReviewStatusCard } from "../components/Review
 import { CommitSha } from "../components/ReviewMeta";
 import { usePullRequest } from "../hooks/useGitHub";
 import { reviewQueryKeys, useReview } from "../hooks/useReviews";
-import { APP_ROUTES, pullRequestDetailsPath, pullRequestsPath } from "../navigation";
+import { APP_ROUTES, pullRequestDetailsPath, pullRequestsPath, reviewHistoryPath } from "../navigation";
 import type { GitHubPullRequestDetails } from "../types/github";
 import type { StoredReview } from "../types/review";
 import { formatDate } from "../utils/github";
@@ -85,7 +85,7 @@ function ReviewDetails({ review, refreshButton, refreshError }: ReviewDetailsPro
         }
         breadcrumbs={[
           { label: "Dashboard", to: APP_ROUTES.dashboard },
-          { label: "Repositories", to: APP_ROUTES.repositories },
+          { label: "Review History", to: APP_ROUTES.reviewHistory },
           { label: review.repositoryFullName, to: pullRequestsPath(params) },
           { label: `#${review.pullRequestNumber}`, to: pullRequestPath },
           { label: `Review #${review.id}` },
@@ -93,6 +93,7 @@ function ReviewDetails({ review, refreshButton, refreshError }: ReviewDetailsPro
         extra={
           <div className="state-actions">
             {refreshButton}
+            <NavigateButton to={reviewHistoryPath(params)}>Review history</NavigateButton>
             <NavigateButton to={pullRequestPath} icon={<ArrowLeftOutlined />}>
               Back to pull request
             </NavigateButton>
@@ -130,13 +131,14 @@ function ReviewDetails({ review, refreshButton, refreshError }: ReviewDetailsPro
                 <CommitSha sha={review.headSha} />
               </Fact>
               <Fact label="Base SHA">
+                <Typography.Text>Not recorded with this review</Typography.Text>
                 {fromPullRequest((value) => (
                   <>
                     <CommitSha sha={value.baseSha} />
                     <span className="review-fact-note">
                       {headMoved
                         ? "Current base of the pull request, which has changed since this review."
-                        : "Current base of the pull request."}
+                        : "Current base of the pull request. The stored review keeps the head commit only."}
                     </span>
                   </>
                 ))}
