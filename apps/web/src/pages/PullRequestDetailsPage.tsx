@@ -1,5 +1,5 @@
-import { ArrowLeftOutlined, PlayCircleOutlined } from "@ant-design/icons";
-import { Button, Card, Descriptions, Tag, Typography } from "antd";
+import { ArrowLeftOutlined } from "@ant-design/icons";
+import { Card, Descriptions, Tag, Typography } from "antd";
 import { useParams } from "react-router-dom";
 import { ErrorState } from "../components/ErrorState";
 import {
@@ -14,6 +14,7 @@ import { NavigateButton, RefreshButton } from "../components/ListControls";
 import { LoadingState } from "../components/LoadingState";
 import { PageHeader, type BreadcrumbItem } from "../components/PageHeader";
 import { PullRequestDescription } from "../components/PullRequestDescription";
+import { StartReview } from "../components/StartReview";
 import { useInvalidatePullRequests, usePullRequest } from "../hooks/useGitHub";
 import { APP_ROUTES, pullRequestsPath } from "../navigation";
 import { ApiClientError } from "../services/api-error";
@@ -40,7 +41,13 @@ const breadcrumbsFor = (owner: string, repo: string, label: string): BreadcrumbI
   { label },
 ];
 
-function PullRequestOverview({ pullRequest }: { pullRequest: GitHubPullRequestDetails }) {
+type PullRequestOverviewProps = {
+  params: PullRequestParams;
+  pullRequest: GitHubPullRequestDetails;
+  refreshing: boolean;
+};
+
+function PullRequestOverview({ params, pullRequest, refreshing }: PullRequestOverviewProps) {
   const status = getPullRequestStatus(pullRequest);
   // Pull request templates often contain only HTML comments, which GitHub hides.
   const body = pullRequest.body?.trim() ?? "";
@@ -142,12 +149,7 @@ function PullRequestOverview({ pullRequest }: { pullRequest: GitHubPullRequestDe
                 <span className="diff-deletions">−{pullRequest.deletions}</span> lines
               </li>
             </ul>
-            <Button type="primary" block disabled icon={<PlayCircleOutlined />}>
-              Start review
-            </Button>
-            <Typography.Paragraph type="secondary" className="details-hint">
-              Starting a review from this page is not available yet.
-            </Typography.Paragraph>
+            <StartReview params={params} pullRequest={pullRequest} refreshingPullRequest={refreshing} />
           </Card>
         </div>
       </div>
@@ -197,7 +199,9 @@ function PullRequestDetails({ params }: { params: PullRequestParams }) {
         />
       ) : null}
 
-      {query.data ? <PullRequestOverview pullRequest={query.data} /> : null}
+      {query.data ? (
+        <PullRequestOverview params={params} pullRequest={query.data} refreshing={query.isFetching} />
+      ) : null}
     </section>
   );
 }
@@ -231,5 +235,10 @@ export function PullRequestDetailsPage() {
     );
   }
 
-  return <PullRequestDetails params={{ owner, repo, pullNumber: parsedNumber }} />;
+  return (
+    <PullRequestDetails
+      key={`${owner}/${repo}/${parsedNumber}`}
+      params={{ owner, repo, pullNumber: parsedNumber }}
+    />
+  );
 }
