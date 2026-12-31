@@ -6,9 +6,10 @@ import type { RepositoryParams } from "../types/github";
 
 type RepositoryPickerProps = {
   selected?: RepositoryParams;
+  onSelect?: (repository: RepositoryParams) => void;
 };
 
-export function RepositoryPicker({ selected }: RepositoryPickerProps) {
+export function RepositoryPicker({ selected, onSelect }: RepositoryPickerProps) {
   const navigate = useNavigate();
   const query = useRepositories();
   const repositories = query.data?.repositories ?? [];
@@ -37,9 +38,19 @@ export function RepositoryPicker({ selected }: RepositoryPickerProps) {
       options={options}
       onChange={(fullName) => {
         const repository = repositories.find((repo) => repo.fullName === fullName);
-        if (repository) {
-          void navigate(pullRequestsPath({ owner: repository.owner, repo: repository.name }));
+        const params = repository
+          ? { owner: repository.owner, repo: repository.name }
+          : selected && selectedName?.toLowerCase() === fullName.toLowerCase()
+            ? selected
+            : null;
+        if (!params) {
+          return;
         }
+        if (onSelect) {
+          onSelect(params);
+          return;
+        }
+        void navigate(pullRequestsPath(params));
       }}
     />
   );
