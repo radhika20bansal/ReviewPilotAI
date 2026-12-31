@@ -35,12 +35,31 @@ export const pullRequestDetailsPath = (params: PullRequestParams): string =>
 
 export const REVIEW_ROUTES = {
   details: `${APP_ROUTES.reviewHistory}/:reviewId`,
+  repository: `${APP_ROUTES.reviewHistory}/repos/:owner/:repo`,
+  history: `${APP_ROUTES.reviewHistory}/repos/:owner/:repo/pulls/:pullNumber`,
+  compare: `${APP_ROUTES.reviewHistory}/compare/:leftId/:rightId`,
 } as const;
 
 export const reviewDetailsPath = (reviewId: number): string =>
   `${APP_ROUTES.reviewHistory}/${reviewId}`;
 
-const isReviewDetailsPath = (path: string): boolean => matchPath(REVIEW_ROUTES.details, path) !== null;
+export const reviewRepositoryPath = ({ owner, repo }: RepositoryParams): string =>
+  `${APP_ROUTES.reviewHistory}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+
+export const reviewHistoryPath = ({ owner, repo, pullNumber }: PullRequestParams): string =>
+  `${reviewRepositoryPath({ owner, repo })}/pulls/${pullNumber}`;
+
+export const reviewComparePath = (leftId: number, rightId: number): string =>
+  `${APP_ROUTES.reviewHistory}/compare/${leftId}/${rightId}`;
+
+const isReviewDetailsPath = (path: string): boolean => {
+  const reviewId = matchPath(REVIEW_ROUTES.details, path)?.params.reviewId;
+  return Boolean(reviewId && /^[1-9]\d*$/.test(reviewId));
+};
+const isReviewHistoryPath = (path: string): boolean =>
+  matchPath(REVIEW_ROUTES.repository, path) !== null ||
+  matchPath(REVIEW_ROUTES.history, path) !== null ||
+  matchPath(REVIEW_ROUTES.compare, path) !== null;
 
 // Resolves nested routes to the sidebar section they belong to.
 export const getActiveRoute = (path: string): AppRoutePath | undefined => {
@@ -48,7 +67,7 @@ export const getActiveRoute = (path: string): AppRoutePath | undefined => {
     return path;
   }
 
-  if (isReviewDetailsPath(path)) {
+  if (isReviewDetailsPath(path) || isReviewHistoryPath(path)) {
     return APP_ROUTES.reviewHistory;
   }
 
@@ -59,6 +78,9 @@ export const getActiveRoute = (path: string): AppRoutePath | undefined => {
 };
 
 export const getPageTitle = (path: string): string => {
+  if (matchPath(REVIEW_ROUTES.compare, path)) {
+    return "Review Comparison";
+  }
   if (isReviewDetailsPath(path)) {
     return "Review Details";
   }

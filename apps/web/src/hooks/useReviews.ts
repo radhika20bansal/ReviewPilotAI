@@ -3,9 +3,10 @@ import {
   getReview,
   getReviewFindings,
   listRecentReviews,
+  listReviewHistory,
   startReview,
 } from "../services/review.service";
-import type { GitHubPullRequestDetails, PullRequestParams } from "../types/github";
+import type { GitHubPullRequestDetails, PaginationParams, PullRequestParams } from "../types/github";
 import type { ExecutionStatus, StoredReview } from "../types/review";
 import {
   REVIEW_POLL_INTERVAL_MS,
@@ -26,6 +27,8 @@ export const reviewQueryKeys = {
   findings: (reviewId: number) => ["reviews", "findings", reviewId] as const,
   conflict: (params: PullRequestParams, headSha: string) =>
     ["reviews", "conflict", ...pullRequestKey(params), headSha] as const,
+  history: (params: PullRequestParams, { page, perPage }: PaginationParams) =>
+    ["reviews", "history", ...pullRequestKey(params), page, perPage] as const,
   start: (params: PullRequestParams) => ["reviews", "start", ...pullRequestKey(params)] as const,
 };
 
@@ -107,6 +110,15 @@ export function useStartReview(params: PullRequestParams) {
     isSubmitting: mutation.isPending || inFlight,
     isInFlight: () => queryClient.isMutating({ mutationKey, exact: true }) > 0,
   };
+}
+
+export function useReviewHistory(params: PullRequestParams, pagination: PaginationParams) {
+  return useQuery({
+    queryKey: reviewQueryKeys.history(params, pagination),
+    queryFn: ({ signal }) => listReviewHistory(params, pagination, signal),
+    retry: false,
+    staleTime: 15_000,
+  });
 }
 
 export function useConflictingReview(params: PullRequestParams, headSha: string, enabled: boolean) {
