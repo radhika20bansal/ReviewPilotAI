@@ -91,8 +91,12 @@ describe("existing routes", () => {
     expect(await screen.findByText("API connected")).toBeInTheDocument();
   });
 
+  it("renders the review history selector", () => {
+    renderApp("/reviews");
+    expect(screen.getByText("Select a repository", { selector: "strong" })).toBeInTheDocument();
+  });
+
   it.each([
-    ["/reviews", "Review history is not available in this view yet."],
     ["/settings", "Settings are not available in this view yet."],
     ["/missing", "The page you requested does not exist in ReviewPilot."],
   ])("renders %s", (route, text) => {
