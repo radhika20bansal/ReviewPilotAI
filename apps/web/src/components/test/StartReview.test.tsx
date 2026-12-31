@@ -32,6 +32,8 @@ beforeEach(() => {
   server.on(PULL, ok({ data: makePullRequestDetails() }));
   server.on(START, created);
   server.on("/api/reviews/7", ok({ data: makeReview() }));
+  server.on("/api/reviews/7/findings", ok({ data: [] }));
+  server.on("/api/reviews/9/findings", ok({ data: [] }));
 });
 
 async function openDialog() {

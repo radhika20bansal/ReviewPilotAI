@@ -14,6 +14,7 @@ import { formatDate } from "../../utils/github";
 import { REVIEW_POLL_INTERVAL_MS, STATUS_LABELS, formatExecutionTime } from "../../utils/review";
 
 const REVIEW = "/api/reviews/7";
+const FINDINGS = "/api/reviews/7/findings";
 const PULL = "/api/github/repos/acme/web-app/pulls/42";
 const ROUTE = "/reviews/7";
 const PR_ROUTE = "/pull-requests/acme/web-app/42";
@@ -28,6 +29,7 @@ beforeEach(() => {
   server = mockApi();
   server.on("/api/github/repos", ok(paginated([])));
   server.on(PULL, ok({ data: makePullRequestDetails() }));
+  server.on(FINDINGS, ok({ data: [] }));
   serve(makeReview());
 });
 
@@ -57,7 +59,7 @@ describe("ReviewDetailsPage", () => {
     expect(screen.getByText(formatDate("2026-12-20T10:00:00.000Z", true)!)).toBeInTheDocument();
     expect(screen.getByText("abcdef1234567890")).toBeInTheDocument();
     expect(screen.getByText("1234567890abcdef")).toBeInTheDocument();
-    expect(screen.queryByText(/findings/)).not.toBeInTheDocument();
+    expect(await screen.findByText("No findings detected")).toBeInTheDocument();
   });
 
   it("navigates back to the pull request", async () => {
