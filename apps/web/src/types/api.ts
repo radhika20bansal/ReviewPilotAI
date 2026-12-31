@@ -10,6 +10,7 @@ export type { ApiErrorCode, ApiErrorResponse, ApiResponse, PaginatedResponse };
 export type ApiClientErrorCode =
   | ApiErrorCode
   | "NETWORK_ERROR"
+  | "TIMEOUT_ERROR"
   | "INVALID_RESPONSE"
   | "UNKNOWN_ERROR";
 

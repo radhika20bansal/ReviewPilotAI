@@ -1,5 +1,5 @@
 import { isAxiosError } from "axios";
-import { ZodError } from "zod";
+import { ZodError, type z } from "zod";
 import type { ApiClientErrorCode, ApiErrorDetail, ApiErrorResponse } from "../types/api";
 
 const API_ERROR_CODES = new Set<string>([
@@ -74,6 +74,13 @@ export const toApiClientError = (error: unknown): ApiClientError => {
 
   if (isAxiosError(error)) {
     if (!error.response) {
+      if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
+        return new ApiClientError("The ReviewPilot API took too long to respond.", {
+          status: null,
+          code: "TIMEOUT_ERROR",
+        });
+      }
+
       return new ApiClientError(
         "Unable to reach the ReviewPilot API. Check that the server is running.",
         {
@@ -111,6 +118,14 @@ export const toApiClientError = (error: unknown): ApiClientError => {
     status: null,
     code: "UNKNOWN_ERROR",
   });
+};
+
+export const parseResponse = <T>(schema: z.ZodType<T>, value: unknown): T => {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw toApiClientError(result.error);
+  }
+  return result.data;
 };
 
 export const getApiErrorMessage = (error: unknown): string =>

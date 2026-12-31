@@ -14,7 +14,7 @@ import {
   type RepositorySort,
 } from "../types/github";
 import { apiGetData, apiGetPaginated } from "./api";
-import { toApiClientError } from "./api-error";
+import { parseResponse } from "./api-error";
 
 // The API has no repository search, so up to this many pages are loaded for client-side filtering.
 export const MAX_REPOSITORY_PAGES = 10;
@@ -76,14 +76,6 @@ const REPOSITORIES_PATH = "/api/github/repos";
 
 const pullRequestsPath = ({ owner, repo }: RepositoryParams): string =>
   `${REPOSITORIES_PATH}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`;
-
-const parseResponse = <T>(schema: z.ZodType<T>, value: unknown): T => {
-  const result = schema.safeParse(value);
-  if (!result.success) {
-    throw toApiClientError(result.error);
-  }
-  return result.data;
-};
 
 async function getValidatedPage<T>(
   url: string,

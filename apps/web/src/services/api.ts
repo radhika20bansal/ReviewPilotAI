@@ -71,6 +71,15 @@ export async function apiGetData<T>(
   return unwrapApiData<T>(response.data);
 }
 
+export async function apiPostData<T>(
+  url: string,
+  body?: unknown,
+  config?: AxiosRequestConfig,
+): Promise<T> {
+  const response = await api.post<unknown>(url, body, config);
+  return unwrapApiData<T>(response.data);
+}
+
 export async function apiGetPaginated<T>(
   url: string,
   config?: AxiosRequestConfig,
