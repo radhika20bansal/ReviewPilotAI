@@ -8,10 +8,20 @@ type ErrorStateProps = {
   error: unknown;
   onRetry?: () => void;
   retrying?: boolean;
+  retryLabel?: string;
+  type?: "error" | "warning";
   extraAction?: ReactNode;
 };
 
-export function ErrorState({ title, error, onRetry, retrying = false, extraAction }: ErrorStateProps) {
+export function ErrorState({
+  title,
+  error,
+  onRetry,
+  retrying = false,
+  retryLabel = "Retry",
+  type = "error",
+  extraAction,
+}: ErrorStateProps) {
   const { message, details } = toApiClientError(error);
   const detailMessages = Array.isArray(details)
     ? details.map((detail) => detail.message).filter(Boolean)
@@ -20,7 +30,7 @@ export function ErrorState({ title, error, onRetry, retrying = false, extraActio
   return (
     <Alert
       className="error-state"
-      type="error"
+      type={type}
       showIcon
       title={title}
       description={
@@ -30,7 +40,7 @@ export function ErrorState({ title, error, onRetry, retrying = false, extraActio
             <div className="state-actions">
               {onRetry ? (
                 <Button icon={<ReloadOutlined />} loading={retrying} onClick={onRetry}>
-                  Retry
+                  {retryLabel}
                 </Button>
               ) : null}
               {extraAction}
