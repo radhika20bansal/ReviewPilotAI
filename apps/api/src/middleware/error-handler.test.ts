@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ApiErrorResponse } from "@reviewpilot/shared";
 import { Prisma } from "../generated/prisma/client.js";
+import { UnauthenticatedError } from "../errors/auth.error.js";
 import { ConflictError } from "../errors/conflict.error.js";
 import { NotFoundError } from "../errors/not-found.error.js";
 import { ReviewLimitError } from "../errors/review-limit.error.js";
@@ -40,6 +41,14 @@ const handle = (error: unknown): MockResponse => {
 };
 
 describe("errorHandler", () => {
+  it("maps missing authentication to a 401 without exposing secrets", () => {
+    const res = handle(new UnauthenticatedError());
+
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.body?.error.code, "UNAUTHENTICATED");
+    assert.equal(JSON.stringify(res.body).includes("stack"), false);
+  });
+
   it("maps missing records to a 404 without exposing a stack trace", () => {
     const res = handle(new NotFoundError("Review not found."));
 

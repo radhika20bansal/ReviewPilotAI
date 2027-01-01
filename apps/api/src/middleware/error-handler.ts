@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler } from "express";
 import type { ApiErrorResponse } from "@reviewpilot/shared";
 import { ZodError } from "zod";
+import { AuthError } from "../errors/auth.error.js";
 import { ConflictError } from "../errors/conflict.error.js";
 import { NotFoundError } from "../errors/not-found.error.js";
 import { ReviewLimitError } from "../errors/review-limit.error.js";
@@ -54,7 +55,7 @@ const fromGitHubError = (error: GitHubRequestError): [number, ApiError] => {
     case 401:
       return [401, {
         code: "GITHUB_UNAUTHORIZED",
-        message: "GitHub rejected the server token. Check that GITHUB_TOKEN is valid and not expired.",
+        message: "GitHub rejected the access token. Sign in with GitHub again.",
       }];
     case 403:
       return [403, {
@@ -172,6 +173,9 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, nex
           ? "Request body is too large."
           : "Request body must be valid JSON.",
     };
+  } else if (error instanceof AuthError) {
+    status = error.status;
+    body = { code: error.code, message: error.message };
   } else if (error instanceof NotFoundError) {
     status = 404;
     body = { code: error.code, message: error.message };
