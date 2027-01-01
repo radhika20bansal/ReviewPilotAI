@@ -98,7 +98,7 @@ describe("existing routes", () => {
   });
 
   it.each([
-    ["/settings", "Settings are not available in this view yet."],
+    ["/settings", "ReviewPilot account details for the signed-in GitHub user."],
     ["/missing", "The page you requested does not exist in ReviewPilot."],
   ])("renders %s", (route, text) => {
     renderApp(route);

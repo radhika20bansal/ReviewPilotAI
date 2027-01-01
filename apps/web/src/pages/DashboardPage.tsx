@@ -180,7 +180,7 @@ export function DashboardPage() {
       ) : null}
 
       <DashboardQuickActions />
-      {/* <HealthStatusCard /> */}
+      <HealthStatusCard />
     </section>
   );
 }

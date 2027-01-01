@@ -2,13 +2,15 @@ import {
   DashboardOutlined,
   FolderOutlined,
   HistoryOutlined,
+  LogoutOutlined,
   MenuOutlined,
   PullRequestOutlined,
   SettingOutlined,
 } from "@ant-design/icons";
-import { Button, Grid, Layout, Menu, Typography } from "antd";
+import { Avatar, Button, Dropdown, Grid, Layout, Menu, Typography } from "antd";
 import { useMemo, useState, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth/AuthProvider";
 import { ApiStatusTag } from "../components/ApiStatusTag";
 import {
   APP_ROUTES,
@@ -30,6 +32,7 @@ const NAV_ITEMS: { key: AppRoutePath; icon: ReactNode; label: string }[] = [
 export function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { account, logout } = useAuth();
   const screens = Grid.useBreakpoint();
   const isCompact = screens.lg === false;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -102,7 +105,32 @@ export function AppLayout() {
               {isCompact ? "ReviewPilot" : pageTitle}
             </Typography.Text>
           </div>
-          <ApiStatusTag />
+          <div className="app-header-right">
+            <ApiStatusTag />
+            {account ? (
+              <Dropdown
+                menu={{
+                  items: [
+                    {
+                      key: "logout",
+                      icon: <LogoutOutlined />,
+                      label: "Sign out",
+                      onClick: () => {
+                        void logout().then(() => navigate("/login"));
+                      },
+                    },
+                  ],
+                }}
+              >
+                <button type="button" className="account-menu-button" aria-label={`Signed in as ${account.login}`}>
+                  <Avatar src={account.avatarUrl ?? undefined} size={28}>
+                    {account.login.slice(0, 1).toUpperCase()}
+                  </Avatar>
+                  <Typography.Text>{account.login}</Typography.Text>
+                </button>
+              </Dropdown>
+            ) : null}
+          </div>
         </Header>
         <Content className="app-content" id="main-content">
           <Outlet />
