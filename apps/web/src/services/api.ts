@@ -1,6 +1,7 @@
 import axios, { type AxiosRequestConfig } from "axios";
 import type { ApiResponse, PaginatedResponse } from "@reviewpilot/shared";
 import { ApiClientError, toApiClientError } from "./api-error";
+import { getCsrfToken } from "./csrf-token";
 
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
 
@@ -12,10 +13,22 @@ export const API_BASE_URL =
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: {
     Accept: "application/json",
     "Content-Type": "application/json",
   },
+});
+
+const MUTATING_METHODS = new Set(["post", "put", "patch", "delete"]);
+
+api.interceptors.request.use((config) => {
+  const method = (config.method ?? "get").toLowerCase();
+  const csrfToken = getCsrfToken();
+  if (csrfToken && MUTATING_METHODS.has(method)) {
+    config.headers.set("X-CSRF-Token", csrfToken);
+  }
+  return config;
 });
 
 api.interceptors.response.use(

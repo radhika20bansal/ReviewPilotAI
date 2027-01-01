@@ -14,6 +14,13 @@ const API_ERROR_CODES = new Set<string>([
   "DATABASE_CONFLICT",
   "DATABASE_NOT_FOUND",
   "INTERNAL_ERROR",
+  "UNAUTHENTICATED",
+  "FORBIDDEN",
+  "CSRF_INVALID",
+  "OAUTH_DENIED",
+  "OAUTH_INVALID_STATE",
+  "OAUTH_FAILED",
+  "OAUTH_NOT_CONFIGURED",
 ]);
 
 export class ApiClientError extends Error {
