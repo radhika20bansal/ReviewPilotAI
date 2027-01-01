@@ -6,6 +6,9 @@ const validEnv = {
   PORT: "4000",
   CLIENT_URL: "http://localhost:5173",
   GITHUB_TOKEN: "test-github-token",
+  GITHUB_CLIENT_ID: "test-github-client-id",
+  GITHUB_CLIENT_SECRET: "test-github-client-secret",
+  TOKEN_ENCRYPTION_KEY: "a".repeat(64),
   DATABASE_URL: "postgresql://reviewpilot:reviewpilot_dev@localhost:5432/reviewpilot",
   OPENAI_API_KEY: "test-openai-key",
   OPENAI_MODEL: "gpt-4o-mini",
@@ -30,6 +33,22 @@ describe("parseEnv", () => {
 
     assert.equal(parsed.openaiTimeoutMs, 60_000);
     assert.equal(parsed.openaiBaseUrl, undefined);
+    assert.equal(parsed.githubOauthRedirectUri, "http://localhost:5173/api/auth/github/callback");
+    assert.equal(parsed.githubOauthScopes, "read:user repo");
+  });
+
+  it("rejects a missing GitHub OAuth client id", () => {
+    assert.throws(
+      () => parseEnv({ ...validEnv, GITHUB_CLIENT_ID: "" }),
+      /GITHUB_CLIENT_ID is required/,
+    );
+  });
+
+  it("rejects an invalid token encryption key", () => {
+    assert.throws(
+      () => parseEnv({ ...validEnv, TOKEN_ENCRYPTION_KEY: "too-short" }),
+      /TOKEN_ENCRYPTION_KEY must be 64 hexadecimal characters/,
+    );
   });
 
   it("treats blank optional OpenAI settings as unset", () => {
@@ -68,6 +87,17 @@ describe("parseEnv", () => {
     const secret = "sk-secret-must-not-appear";
     try {
       parseEnv({ ...validEnv, OPENAI_API_KEY: secret, OPENAI_MODEL: "" });
+      assert.fail("expected parseEnv to throw");
+    } catch (error) {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message.includes(secret), false);
+    }
+  });
+
+  it("does not include the GitHub client secret in validation errors", () => {
+    const secret = "github-client-secret-must-not-appear";
+    try {
+      parseEnv({ ...validEnv, GITHUB_CLIENT_SECRET: secret, GITHUB_CLIENT_ID: "" });
       assert.fail("expected parseEnv to throw");
     } catch (error) {
       assert.ok(error instanceof Error);

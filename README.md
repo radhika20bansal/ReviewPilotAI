@@ -39,7 +39,7 @@ In another:
 npm run dev:web
 ```
 
-Open http://localhost:5173. The page calls `GET /api/health` through the Vite proxy and shows whether the API is up.
+Open http://localhost:5173. Sign in with GitHub, then the page calls the API through the Vite proxy.
 
 The API listens on http://localhost:4000.
 
@@ -51,13 +51,39 @@ apps/api          Express
 packages/shared   Shared TypeScript contracts
 ```
 
-GitHub access, the review agents, and the database schema come after this foundation.
+## Authentication
+
+ReviewPilot uses GitHub OAuth and server-managed sessions. The browser never receives the GitHub client secret or OAuth access token.
+
+1. Create a GitHub OAuth App.
+2. Set the callback URL to `http://localhost:5173/api/auth/github/callback` so login cookies are issued on the Vite origin.
+3. Put `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and a 64-character hex `TOKEN_ENCRYPTION_KEY` in `.env`.
+4. Generate the encryption key with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+
+### GitHub permissions
+
+- Identity only: `read:user`
+- Public repositories: `read:user public_repo`
+- Private repositories and the current review workflow: `read:user repo`
+
+The default scope is `read:user repo` because ReviewPilot lists the signed-in user's repositories and reads pull-request diffs, including private repositories. `repo` is broader than read-only access; GitHub does not offer a narrower classic OAuth scope for private pull-request contents. `GITHUB_TOKEN` remains an optional server fallback and is not sent to the frontend.
+
+### Auth endpoints
+
+- `GET /api/auth/github` starts login and sets a short-lived OAuth state cookie.
+- `GET /api/auth/github/callback` validates state, exchanges the code, and creates a session.
+- `GET /api/auth/me` returns the signed-in account and CSRF token.
+- `POST /api/auth/logout` revokes the current session.
+
+Successful responses use `{ data }`. Failures use `{ error: { code, message, details? } }`. Session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` in production. Mutating API requests must send `X-CSRF-Token`.
+
+The existing `User` table still stores GitHub repository owners and pull-request authors. Signed-in ReviewPilot accounts live in `accounts` and `github_identities`, keyed by GitHub's numeric user ID.
 
 ## Review API
 
 All review endpoints return `{ data }` on success and `{ error: { code, message, details? } }` on failure. Reviews are stored locally. These endpoints do not publish GitHub comments or approve pull requests.
 
-Authentication and authorization are not implemented yet. Anyone who can reach the API can start or read reviews. Treat that as a future requirement before exposing the service.
+Protected endpoints require a GitHub OAuth session. See **Authentication** below.
 
 ### `POST /api/reviews/repos/:owner/:repo/pulls/:pullNumber`
 
