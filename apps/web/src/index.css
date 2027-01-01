@@ -112,10 +112,51 @@ body {
   z-index: 10;
 }
 
-.app-header-left {
+.app-header-left,
+.app-header-right {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.account-menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.login-card {
+  width: min(420px, 100%);
+}
+
+.login-title {
+  margin-top: 0 !important;
+}
+
+.login-alert {
+  margin-bottom: 16px;
+}
+
+.login-button {
+  width: 100%;
+}
+
+.settings-account {
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 
 .app-content {

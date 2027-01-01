@@ -37,7 +37,27 @@ export type ApiErrorCode =
   | "DATABASE_UNAVAILABLE"
   | "DATABASE_CONFLICT"
   | "DATABASE_NOT_FOUND"
-  | "INTERNAL_ERROR";
+  | "INTERNAL_ERROR"
+  | "UNAUTHENTICATED"
+  | "FORBIDDEN"
+  | "CSRF_INVALID"
+  | "OAUTH_DENIED"
+  | "OAUTH_INVALID_STATE"
+  | "OAUTH_FAILED"
+  | "OAUTH_NOT_CONFIGURED";
+
+export type AuthAccount = {
+  id: number;
+  login: string;
+  avatarUrl: string | null;
+  htmlUrl: string | null;
+  authenticated: true;
+};
+
+export type AuthSession = {
+  account: AuthAccount;
+  csrfToken: string;
+};
 
 export type ApiErrorResponse = {
   error: {
