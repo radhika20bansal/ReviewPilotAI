@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
+import { setCsrfToken } from "../services/csrf-token";
 
 configure({ asyncUtilTimeout: 5000 });
 
@@ -41,4 +42,5 @@ window.getComputedStyle = (element) => getComputedStyle(element);
 
 afterEach(() => {
   cleanup();
+  setCsrfToken(null);
 });
