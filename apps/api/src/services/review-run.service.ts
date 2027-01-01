@@ -1,4 +1,5 @@
 import type { PullRequestParams } from "../schemas/github.schema.js";
+import { currentAccountId } from "./github-request-context.js";
 import { savePullRequests } from "./persistence.service.js";
 import {
   failReview,
@@ -35,6 +36,7 @@ export const runPersistedPullRequestReview = async (
     pullRequestId,
     headSha: context.pullRequest.headSha,
     startedAt,
+    requestedByAccountId: currentAccountId(),
   });
 
   try {

@@ -9,12 +9,14 @@ import type {
 } from "@reviewpilot/shared";
 import { env } from "../config/env.js";
 import { GITHUB_PULL_REQUEST_FILE_LIMIT, GITHUB_REQUEST_TIMEOUT_MS } from "../config/limits.js";
+import { UnauthenticatedError } from "../errors/auth.error.js";
 import type {
   ListRepositoriesQuery,
   PaginationQuery,
   PullRequestParams,
   RepoParams,
 } from "../schemas/github.schema.js";
+import { currentGitHubAccessToken } from "./github-request-context.js";
 
 type RawRepository =
   RestEndpointMethodTypes["repos"]["listForAuthenticatedUser"]["response"]["data"][number];
@@ -31,11 +33,23 @@ const githubFetch: typeof fetch = (input, init) => {
   return fetch(input, { ...init, signal });
 };
 
-const octokit = new Octokit({
-  auth: env.githubToken,
-  userAgent: "reviewpilot-api",
-  request: { fetch: githubFetch },
-});
+const resolveGithubToken = (): string => {
+  const userToken = currentGitHubAccessToken();
+  if (userToken) {
+    return userToken;
+  }
+  if (env.githubToken) {
+    return env.githubToken;
+  }
+  throw new UnauthenticatedError("Sign in with GitHub to access repositories.");
+};
+
+const getOctokit = (): Octokit =>
+  new Octokit({
+    auth: resolveGithubToken(),
+    userAgent: "reviewpilot-api",
+    request: { fetch: githubFetch },
+  });
 
 const hasNextPage = (linkHeader: string | undefined): boolean =>
   linkHeader?.includes('rel="next"') ?? false;
@@ -105,7 +119,7 @@ export const listRepositories = async ({
   perPage,
   sort,
 }: ListRepositoriesQuery): Promise<PaginatedResponse<GitHubRepository>> => {
-  const response = await octokit.rest.repos.listForAuthenticatedUser({
+  const response = await getOctokit().rest.repos.listForAuthenticatedUser({
     page,
     per_page: perPage,
     sort,
@@ -118,7 +132,7 @@ export const listRepositories = async ({
 };
 
 export const getRepository = async ({ owner, repo }: RepoParams): Promise<GitHubRepository> => {
-  const { data } = await octokit.rest.repos.get({ owner, repo });
+  const { data } = await getOctokit().rest.repos.get({ owner, repo });
 
   return toRepository(data);
 };
@@ -127,7 +141,7 @@ export const listOpenPullRequests = async (
   { owner, repo }: RepoParams,
   { page, perPage }: PaginationQuery,
 ): Promise<PaginatedResponse<GitHubPullRequestSummary>> => {
-  const response = await octokit.rest.pulls.list({
+  const response = await getOctokit().rest.pulls.list({
     owner,
     repo,
     state: "open",
@@ -146,7 +160,7 @@ export const getPullRequest = async ({
   repo,
   pullNumber,
 }: PullRequestParams): Promise<GitHubPullRequestDetails> => {
-  const { data: pr } = await octokit.rest.pulls.get({
+  const { data: pr } = await getOctokit().rest.pulls.get({
     owner,
     repo,
     pull_number: pullNumber,
@@ -177,6 +191,7 @@ export const listPullRequestFiles = async ({
   repo,
   pullNumber,
 }: PullRequestParams): Promise<GitHubPullRequestFile[]> => {
+  const octokit = getOctokit();
   const files = await octokit.paginate(octokit.rest.pulls.listFiles, {
     owner,
     repo,

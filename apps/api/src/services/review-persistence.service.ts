@@ -21,6 +21,7 @@ export type StartReviewInput = {
   pullRequestId: number;
   headSha: string;
   startedAt?: Date;
+  requestedByAccountId?: number;
 };
 
 export type FinishReviewInput = {
@@ -87,6 +88,7 @@ export const startReview = (input: StartReviewInput): Promise<PersistedReview> =
     return tx.review.create({
       data: {
         pullRequestId: input.pullRequestId,
+        requestedByAccountId: input.requestedByAccountId,
         headSha: input.headSha,
         status: "RUNNING",
         startedAt,
