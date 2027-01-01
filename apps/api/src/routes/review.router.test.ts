@@ -15,6 +15,7 @@ import type {
 } from "@reviewpilot/shared";
 import { createApp } from "../app.js";
 import { prisma } from "../services/database.service.js";
+import { createTestAuth, type TestAuth } from "../test/auth-session.js";
 import { savePullRequests } from "../services/persistence.service.js";
 import {
   finishReviewFromExecutions,
@@ -28,9 +29,16 @@ const createdGithubIds: number[] = [];
 
 let server: Server;
 let baseUrl: string;
+let auth: TestAuth;
 
 const json = async <T>(path: string, init?: RequestInit): Promise<{ status: number; body: T }> => {
-  const response = await fetch(`${baseUrl}${path}`, init);
+  const headers = new Headers(init?.headers);
+  for (const [key, value] of Object.entries(auth.headers)) {
+    if (!headers.has(key)) {
+      headers.set(key, value);
+    }
+  }
+  const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
   return { status: response.status, body: (await response.json()) as T };
 };
 
@@ -76,6 +84,7 @@ before(async () => {
   });
   const address = server.address() as AddressInfo;
   baseUrl = `http://127.0.0.1:${address.port}`;
+  auth = await createTestAuth();
 });
 
 after(async () => {
@@ -87,6 +96,7 @@ after(async () => {
       where: { githubId: { in: createdGithubIds.map((id) => BigInt(id)) } },
     });
   }
+  await auth.cleanup();
   await prisma.$disconnect();
 });
 

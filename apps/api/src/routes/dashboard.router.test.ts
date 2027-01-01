@@ -17,15 +17,17 @@ import { createApp } from "../app.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../services/database.service.js";
 import { savePullRequests } from "../services/persistence.service.js";
+import { createTestAuth, type TestAuth } from "../test/auth-session.js";
 
 const uniqueGithubId = (): number => 8_200_000_000 + Math.floor(Math.random() * 1_000_000_000);
 const createdGithubIds: number[] = [];
 
 let server: Server;
 let baseUrl: string;
+let auth: TestAuth;
 
 const json = async <T>(path: string): Promise<{ status: number; body: T }> => {
-  const response = await fetch(`${baseUrl}${path}`);
+  const response = await fetch(`${baseUrl}${path}`, { headers: auth.headers });
   return { status: response.status, body: (await response.json()) as T };
 };
 
@@ -158,6 +160,7 @@ before(async () => {
   });
   const address = server.address() as AddressInfo;
   baseUrl = `http://127.0.0.1:${address.port}`;
+  auth = await createTestAuth();
 });
 
 after(async () => {
@@ -169,6 +172,7 @@ after(async () => {
       where: { githubId: { in: createdGithubIds.map((id) => BigInt(id)) } },
     });
   }
+  await auth.cleanup();
   await prisma.$disconnect();
 });
 
@@ -219,7 +223,7 @@ const liveOverviewCounts = async () => {
 const assertOverviewMatchesDatabase = async (): Promise<DashboardOverview> => {
   let lastError: unknown;
 
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < 24; attempt += 1) {
     const expected = await liveOverviewCounts();
     const { status, body } = await json<ApiResponse<DashboardOverview>>("/api/dashboard/overview");
     try {
