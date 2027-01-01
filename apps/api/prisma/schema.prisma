@@ -50,9 +50,77 @@ model User {
 
   repositories Repository[]
   pullRequests PullRequest[]
+  identities   GitHubIdentity[]
 
   @@index([login])
   @@map("users")
+}
+
+// ReviewPilot login account. Distinct from User, which stores GitHub identities
+// encountered as repository owners or pull-request authors.
+model Account {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  identity GitHubIdentity?
+  sessions Session[]
+  reviews  Review[]
+
+  @@map("accounts")
+}
+
+// GitHub identity bound to a ReviewPilot account. Keyed by GitHub's stable numeric ID.
+model GitHubIdentity {
+  id                   Int      @id @default(autoincrement())
+  accountId            Int      @unique @map("account_id")
+  githubId             BigInt   @unique @map("github_id")
+  githubUserId         Int?     @map("github_user_id")
+  login                String
+  avatarUrl            String?  @map("avatar_url")
+  htmlUrl              String?  @map("html_url")
+  encryptedAccessToken String   @map("encrypted_access_token")
+  tokenScope           String?  @map("token_scope")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  account    Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  githubUser User?   @relation(fields: [githubUserId], references: [id], onDelete: SetNull)
+
+  @@index([githubUserId])
+  @@index([login])
+  @@map("github_identities")
+}
+
+// Server-managed session. Only a hash of the cookie token is stored.
+model Session {
+  id            String    @id @default(cuid())
+  accountId     Int       @map("account_id")
+  tokenHash          String    @unique @map("token_hash")
+  csrfTokenHash      String    @map("csrf_token_hash")
+  encryptedCsrfToken String    @map("encrypted_csrf_token")
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  lastSeenAt    DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+// Single-use OAuth state values used to prevent CSRF during GitHub login.
+model OAuthLoginState {
+  id         String    @id @default(cuid())
+  stateHash  String    @unique @map("state_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("oauth_login_states")
 }
 
 model Repository {
@@ -113,23 +181,26 @@ model PullRequest {
 
 // One ReviewPilot review run of a pull request at a specific head commit.
 model Review {
-  id             Int             @id @default(autoincrement())
-  pullRequestId  Int             @map("pull_request_id")
-  headSha        String          @map("head_sha")
-  status         ExecutionStatus @default(PENDING)
-  summary        String?
+  id                    Int             @id @default(autoincrement())
+  pullRequestId         Int             @map("pull_request_id")
+  requestedByAccountId  Int?            @map("requested_by_account_id")
+  headSha               String          @map("head_sha")
+  status                ExecutionStatus @default(PENDING)
+  summary               String?
   // Set once the review is published to GitHub.
-  githubReviewId BigInt?         @unique @map("github_review_id")
-  startedAt      DateTime?       @map("started_at") @db.Timestamptz(3)
-  completedAt    DateTime?       @map("completed_at") @db.Timestamptz(3)
-  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  githubReviewId        BigInt?         @unique @map("github_review_id")
+  startedAt             DateTime?       @map("started_at") @db.Timestamptz(3)
+  completedAt           DateTime?       @map("completed_at") @db.Timestamptz(3)
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  pullRequest     PullRequest      @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
-  agentExecutions AgentExecution[]
+  pullRequest        PullRequest      @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  requestedByAccount Account?         @relation(fields: [requestedByAccountId], references: [id], onDelete: SetNull)
+  agentExecutions    AgentExecution[]
 
   @@index([pullRequestId, createdAt(sort: Desc)])
   @@index([status])
+  @@index([requestedByAccountId])
   @@map("reviews")
 }
 
